@@ -1,0 +1,6 @@
+{
+  "name": "ONIRIA — The Dream Archive",
+  "description": "Un universo construido mientras duermes. Archivo personal, atlas relacional, director cinematográfico, narrador nocturno y explorador 3D de sueños humanos por FER STUDIOS.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

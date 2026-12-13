@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --oniria-bg: #06070d;
+    --oniria-surface: #0b1020;
+    --oniria-surface-elevated: #111830;
+    --oniria-border: rgba(148, 163, 214, 0.14);
+    --oniria-text: #eceef8;
+    --oniria-muted: #98a2c3;
+    --oniria-violet: #8b5cf6;
+    --oniria-emerald: #10b981;
+  }
+
+  html,
+  body {
+    background-color: var(--oniria-bg);
+    color: var(--oniria-text);
+    font-family: var(--font-sans);
+    letter-spacing: 0.01em;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  .font-editorial {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.pl-safe {
+  padding-left: env(safe-area-inset-left);
+}
+
+.pr-safe {
+  padding-right: env(safe-area-inset-right);
+}
+
+.oniria-glass {
+  background-color: rgba(11, 16, 32, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.oniria-glass-bar {
+  background-color: rgba(6, 7, 13, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.reduced-effects .oniria-glass,
+.reduced-effects .oniria-glass-bar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: rgba(11, 16, 32, 0.96);
+}
+
+/* Custom subtle scrollbars for dark archive aesthetics */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #06070d;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.48);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
