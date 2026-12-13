@@ -1,0 +1,25 @@
+{
+  "model": "/home/user/voice-models-src/vits-piper-es_AR-daniela-high/es_AR-daniela-high.onnx",
+  "config": "/home/user/voice-models-src/vits-piper-es_AR-daniela-high/es_AR-daniela-high.onnx.json",
+  "card": "/home/user/voice-models-src/vits-piper-es_AR-daniela-high/MODEL_CARD",
+  "manifest": {
+    "id": "fer.es-ar.daniela.high", "version": "1.0.0", "name": "VALENTINA · es_AR daniela (high)",
+    "description": "Voz neuronal femenina en español argentino. Base de la identidad VALENTINA. Modelo pesado (114 MB): en pruebas fue ~15 veces más lento que MATEO; experimental en iPhone.",
+    "language": "es", "dialect": "es_AR", "accentLabel": "Español rioplatense", "gender": "feminine",
+    "architecture": "piper-vits", "phonemizer": "fer-es-g2p-1", "sampleRate": 22050, "quality": "high",
+    "defaults": { "lengthScale": 1, "noiseScale": 0.667, "noiseW": 0.8 },
+    "supportedControls": ["speed", "expressiveness", "rhythmVariation", "sentenceSilence"],
+    "license": {
+      "model": "CC-BY-SA-4.0 (heredada del dataset)",
+      "dataset": "CC BY-SA 4.0 — OpenSLR 61, Crowdsourced Argentinian Spanish (Google)",
+      "attribution": "Voz «daniela» de Piper entrenada por larcanio con OpenSLR 61 (Guevara-Rukoz et al., 2020), licencia CC BY-SA 4.0.",
+      "urls": ["https://www.openslr.org/61/", "https://huggingface.co/larcanio/piper-voices"],
+      "notes": "CC BY-SA exige atribución y compartir obras derivadas con la misma licencia."
+    },
+    "provenance": {
+      "sourceModel": "Piper es_AR-daniela-high", "trainedBy": "larcanio", "finetunedFrom": "Piper en_US-lessac-high",
+      "obtainedFrom": "github.com/k2-fsa/sherpa-onnx releases (tts-models/vits-piper-es_AR-daniela-high)",
+      "packagedBy": "FER STUDIOS · FER Neural Voice Engine"
+    }
+  }
+}

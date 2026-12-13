@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# FER Neural Voice packs (large binaries, distributed separately)
+voice-packs/*.ferVoice

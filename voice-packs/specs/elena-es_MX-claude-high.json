@@ -1,0 +1,25 @@
+{
+  "model": "/home/user/voice-models-src/vits-piper-es_MX-claude-high/es_MX-claude-high.onnx",
+  "config": "/home/user/voice-models-src/vits-piper-es_MX-claude-high/es_MX-claude-high.onnx.json",
+  "card": "/home/user/voice-models-src/vits-piper-es_MX-claude-high/MODEL_CARD",
+  "manifest": {
+    "id": "fer.es-mx.claude.high", "version": "1.0.0", "name": "ELENA · es_MX claude (high)",
+    "description": "Voz neuronal en español mexicano, timbre agudo (tono mediano medido ≈187 Hz, consistente con voz femenina). Base de la identidad ELENA. 22 050 Hz.",
+    "language": "es", "dialect": "es_MX", "accentLabel": "Español mexicano", "gender": "feminine",
+    "architecture": "piper-vits", "phonemizer": "fer-es-g2p-1", "sampleRate": 22050, "quality": "high",
+    "defaults": { "lengthScale": 1, "noiseScale": 0.667, "noiseW": 0.8 },
+    "supportedControls": ["speed", "expressiveness", "rhythmVariation", "sentenceSilence"],
+    "license": {
+      "model": "Apache-2.0 (según la tarjeta del modelo)",
+      "dataset": "Apache-2.0 — HirCoir Piper-TTS-Spanish",
+      "attribution": "Voz «claude» para Piper entrenada por HirCoir (Piper-TTS-Spanish).",
+      "urls": ["https://huggingface.co/spaces/HirCoir/Piper-TTS-Spanish"],
+      "notes": "El género se estimó por análisis de tono, no por documentación oficial: escucha la voz y confirma antes de asignarla."
+    },
+    "provenance": {
+      "sourceModel": "Piper es_MX-claude-high", "trainedBy": "HirCoir",
+      "obtainedFrom": "github.com/k2-fsa/sherpa-onnx releases (tts-models/vits-piper-es_MX-claude-high)",
+      "packagedBy": "FER STUDIOS · FER Neural Voice Engine"
+    }
+  }
+}

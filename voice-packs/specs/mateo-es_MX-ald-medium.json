@@ -1,0 +1,25 @@
+{
+  "model": "/home/user/voice-models-src/vits-piper-es_MX-ald-medium/es_MX-ald-medium.onnx",
+  "config": "/home/user/voice-models-src/vits-piper-es_MX-ald-medium/es_MX-ald-medium.onnx.json",
+  "card": "/home/user/voice-models-src/vits-piper-es_MX-ald-medium/MODEL_CARD",
+  "manifest": {
+    "id": "fer.es-mx.ald.medium", "version": "1.0.0", "name": "MATEO · es_MX ald (medium)",
+    "description": "Voz neuronal masculina en español mexicano. Base de la identidad MATEO. Modelo Piper/VITS de calidad media (22 050 Hz), apto para iPhone.",
+    "language": "es", "dialect": "es_MX", "accentLabel": "Español mexicano", "gender": "masculine",
+    "architecture": "piper-vits", "phonemizer": "fer-es-g2p-1", "sampleRate": 22050, "quality": "medium",
+    "defaults": { "lengthScale": 1, "noiseScale": 0.667, "noiseW": 0.8 },
+    "supportedControls": ["speed", "expressiveness", "rhythmVariation", "sentenceSilence"],
+    "license": {
+      "model": "MIT (repositorio rhasspy/piper-voices)",
+      "dataset": "Unlicense (dominio público) — Ald Mexican Spanish speech dataset",
+      "attribution": "Voz «ald» de Piper (rhasspy/piper-voices), dataset Ald Mexican Spanish de rmcpantoja, afinada desde la voz es_ES davefx.",
+      "urls": ["https://huggingface.co/rhasspy/piper-voices", "https://huggingface.co/datasets/rmcpantoja/Ald_Mexican_Spanish_speech_dataset"],
+      "notes": "Uso personal y comercial permitido según las licencias declaradas; verifica la tarjeta del modelo base davefx antes de distribuir comercialmente."
+    },
+    "provenance": {
+      "sourceModel": "Piper es_MX-ald-medium", "trainedBy": "Comunidad Piper (rmcpantoja)", "finetunedFrom": "Piper es_ES-davefx-medium",
+      "obtainedFrom": "github.com/k2-fsa/sherpa-onnx releases (tts-models/vits-piper-es_MX-ald-medium), espejo del modelo Piper original",
+      "packagedBy": "FER STUDIOS · FER Neural Voice Engine"
+    }
+  }
+}
