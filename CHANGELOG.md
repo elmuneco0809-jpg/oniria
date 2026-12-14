@@ -29,6 +29,7 @@
 ---
 
 ### Publicación
+- **Instalar voces con un toque**: en FER Voice Studio cada identidad publicada (MATEO, ELENA) trae su botón «Instalar · tamaño» con avance, hay un aviso «Para empezar, instala una voz» mientras no haya ninguna, la lista de paquetes muestra el nombre de la voz y el Narrador nocturno ofrece «Instalar una voz» cuando falta. La tarjeta de FER Voice Studio subió en Inicio («Instalar voces»).
 - **GitHub Pages** (`.github/workflows/pages.yml`): HTTPS para el iPhone. La compilación acepta `ONIRIA_BASE` (subruta `/<repo>/`) en rutas, manifiesto y Service Worker; las voces MATEO y ELENA se arman en CI desde los modelos Piper abiertos, verificados por SHA-256 fijo (`tools/fetch-voice-models.sh`), y se publican en `voices/` con índice de URLs relativas (`tools/stage-pages-voices.mjs`). Las especificaciones de voces usan rutas relativas (`.voice-src/`). E2E sin conexión repetido sobre un servidor solo-estático en `/oniria/`: OK, 0 peticiones externas.
 
 ## v0.5.2 — GEMINI NEURAL VOICES (2026-12-12)

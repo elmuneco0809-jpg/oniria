@@ -850,6 +850,7 @@ export default function App() {
                     onSaveNarration={handleSaveNarration}
                     onDeleteNarration={handleDeleteNarration}
                     onRequestAIConsent={handleRequestAIConsent}
+                    onOpenVoiceStudio={() => navigate('voicestudio')}
                   />
                 )}
 

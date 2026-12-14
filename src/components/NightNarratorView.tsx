@@ -52,6 +52,8 @@ interface NightNarratorViewProps {
   onSaveNarration: (record: NarrationRecord) => Promise<void>;
   onDeleteNarration: (id: string) => Promise<void>;
   onRequestAIConsent: (action: () => Promise<void>) => void;
+  /** Opens FER Voice Studio to install a voice (shown when none is installed). */
+  onOpenVoiceStudio?: () => void;
 }
 
 const GENRES = [
@@ -77,6 +79,7 @@ export const NightNarratorView: React.FC<NightNarratorViewProps> = ({
   onSaveNarration,
   onDeleteNarration,
   onRequestAIConsent,
+  onOpenVoiceStudio,
 }) => {
   const [selectedDreamIds, setSelectedDreamIds] = useState<string[]>(
     dreams[0] ? [dreams[0].id] : []
@@ -1170,6 +1173,15 @@ export const NightNarratorView: React.FC<NightNarratorViewProps> = ({
                     No hay voces neuronales instaladas en este dispositivo. Abre <strong>FER Voice Studio</strong> e
                     instala un paquete .ferVoice (MATEO o ELENA). Mientras tanto puedes usar la voz del sistema
                     (no neuronal).
+                    {onOpenVoiceStudio && (
+                      <button
+                        type="button"
+                        onClick={onOpenVoiceStudio}
+                        className="mt-2 flex min-h-[44px] items-center justify-center rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white"
+                      >
+                        Instalar una voz
+                      </button>
+                    )}
                     <button type="button" onClick={refreshIdentities} className="ml-2 underline">
                       Volver a comprobar
                     </button>

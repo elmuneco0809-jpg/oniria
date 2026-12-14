@@ -201,6 +201,11 @@ export const FerVoiceStudioView: React.FC<FerVoiceStudioViewProps> = ({ memories
   }, []);
 
   const installedIds = new Set(packs.map((p) => p.id));
+  // Packs published next to the app (dev server voice-packs/ or GitHub Pages voices/), by pack id.
+  const serverPackFor = (packId: string | null) =>
+    packId ? (serverPacks?.find((sp) => sp.file === `${packId}.ferVoice`) ?? null) : null;
+  const identityNameForPack = (packId: string) =>
+    identities.find((x) => x.identity.basePackId === packId)?.identity.name ?? null;
 
   // ---------- install ----------
   const installFromServer = async (url: string) => {
@@ -718,6 +723,25 @@ export const FerVoiceStudioView: React.FC<FerVoiceStudioViewProps> = ({ memories
         </div>
       )}
 
+      {tab === 'voces' && packs.length === 0 && (
+        <div className="rounded-2xl border border-violet-500/40 bg-violet-950/25 px-4 py-3 text-xs text-violet-100">
+          <p className="font-semibold">Para empezar, instala una voz</p>
+          {serverPacks && serverPacks.length > 0 ? (
+            <p className="mt-1 text-violet-200/90">
+              Toca <strong>Instalar</strong> en MATEO o ELENA aquí abajo. Se descarga una sola vez (unos 60 MB, mejor con
+              Wi-Fi) y después habla sin internet.
+            </p>
+          ) : serverPacks ? (
+            <p className="mt-1 text-violet-200/90">
+              Esta copia de la app no publica voces: usa <strong>Elegir archivo .ferVoice</strong> (más abajo) con un paquete
+              guardado en Archivos.
+            </p>
+          ) : (
+            <p className="mt-1 text-violet-200/90">Buscando voces publicadas junto a la app…</p>
+          )}
+        </div>
+      )}
+
       {tab === 'voces' && (
         <div className="grid gap-5 lg:grid-cols-2">
           <section className="space-y-3 rounded-2xl border border-slate-800 bg-[#0b1020]/90 p-4">
@@ -741,7 +765,38 @@ export const FerVoiceStudioView: React.FC<FerVoiceStudioViewProps> = ({ memories
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">{x.identity.description}</p>
-                {!x.available && <p className="mt-1 text-[10px] text-slate-500">{x.reason}</p>}
+                {(() => {
+                  if (x.available) return null;
+                  const sp = serverPackFor(x.identity.basePackId);
+                  if (!sp) {
+                    return (
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {x.identity.basePackId && serverPacks
+                          ? `No se publica junto a la app: instálala con «Elegir archivo .ferVoice» (${x.identity.basePackId}.ferVoice).`
+                          : x.reason}
+                      </p>
+                    );
+                  }
+                  return (
+                    <button
+                      type="button"
+                      disabled={Boolean(installing)}
+                      onClick={() => void installFromServer(sp.url)}
+                      aria-label={`Instalar la voz ${x.identity.name}`}
+                      className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {installing === sp.url ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" /> Descargando… {installPct}%
+                        </>
+                      ) : (
+                        <>
+                          <Download className="h-4 w-4" /> Instalar · {fmtMB(sp.bytes)}
+                        </>
+                      )}
+                    </button>
+                  );
+                })()}
               </div>
             ))}
           </section>
@@ -807,6 +862,7 @@ export const FerVoiceStudioView: React.FC<FerVoiceStudioViewProps> = ({ memories
                 return (
                   <div key={sp.file} className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#06070d] p-2.5 text-[11px]">
                     <span className="truncate text-slate-200">
+                      {identityNameForPack(id) ? `${identityNameForPack(id)} · ` : ''}
                       {id} · {fmtMB(sp.bytes)}
                       {sp.bytes > 90 * 1024 * 1024 ? ' · pesado (experimental en iPhone)' : ''}
                     </span>

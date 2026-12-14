@@ -93,6 +93,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       Icon: Moon,
     },
     {
+      id: 'voicestudio',
+      title: 'FER Voice Studio',
+      meta: 'Instalar voces',
+      Icon: AudioLines,
+    },
+    {
       id: 'reconstructions',
       title: 'Escenarios alt.',
       meta: `${stats.totalReconstructions} ${stats.totalReconstructions === 1 ? 'versión' : 'versiones'}`,
@@ -109,12 +115,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
       title: 'Dream Fusion',
       meta: 'Mezcla creativa',
       Icon: Layers,
-    },
-    {
-      id: 'voicestudio',
-      title: 'FER Voice Studio',
-      meta: 'Voces neuronales',
-      Icon: AudioLines,
     },
   ];
 
