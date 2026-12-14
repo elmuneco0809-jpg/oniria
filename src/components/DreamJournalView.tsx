@@ -64,6 +64,7 @@ import { SmartDreamIntake } from './SmartDreamIntake';
 import { DreamDetailTabsView } from './DreamDetailTabsView';
 import { BulkDreamImportModal } from './BulkDreamImportModal';
 import { DreamStatisticsPanel } from './DreamStatisticsPanel';
+import { confirmBrowserDictation } from '../utils/dictationDisclosure';
 
 type ArchiveViewMode =
   | 'lista'
@@ -422,10 +423,12 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
       setDictationError('El dictado por voz no está disponible en este navegador. Puedes escribir o importar texto.');
       return;
     }
+    // Honest disclosure: browser recognition may use the vendor's servers (see dictationDisclosure.ts).
+    if (!confirmBrowserDictation()) return;
 
     try {
       const rec = new SpeechRec();
-      rec.lang = 'es-ES';
+      rec.lang = 'es-MX';
       rec.continuous = true;
       rec.interimResults = false;
       rec.onresult = (ev) => {

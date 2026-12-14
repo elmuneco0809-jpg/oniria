@@ -28,6 +28,7 @@ import type {
 } from '../types/oniria';
 import { dreamProcessingTemplate, importPreparedJson, localIntelligence } from '../services/localIntelligence';
 import { generateId } from '../utils/dreamLogic';
+import { confirmBrowserDictation } from '../utils/dictationDisclosure';
 import { compressImageFile } from '../utils/imageCompression';
 import {
   appendUserExtension,
@@ -135,28 +136,8 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
       return;
     }
 
-    // Honest disclosure: browser speech recognition is provided by the browser/OS vendor and may
-    // process audio on their servers. ONIRIA never starts it without the user's explicit choice.
-    const ACK_KEY = 'oniria_dictation_disclosure_v053';
-    let acknowledged = false;
-    try {
-      acknowledged = localStorage.getItem(ACK_KEY) === '1';
-    } catch {
-      acknowledged = false;
-    }
-    if (!acknowledged) {
-      const ok = window.confirm(
-        'El dictado en vivo usa el reconocimiento de voz de tu navegador o sistema (Safari/Apple, Chrome/Google). ' +
-          'Según tu dispositivo, ese reconocimiento puede procesar el audio en los servidores de esa empresa; ONIRIA no lo controla ni recibe nada. ' +
-          'Alternativa 100% local: graba una nota de voz y transcríbela tú.\n\n¿Usar el dictado del navegador?'
-      );
-      if (!ok) return;
-      try {
-        localStorage.setItem(ACK_KEY, '1');
-      } catch {
-        // ignore
-      }
-    }
+    // Honest disclosure: browser recognition may use the vendor's servers (see dictationDisclosure.ts).
+    if (!confirmBrowserDictation()) return;
 
     const rec = new SpeechRec() as {
       lang: string;
