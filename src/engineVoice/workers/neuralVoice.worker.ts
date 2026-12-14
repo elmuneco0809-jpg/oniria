@@ -18,6 +18,24 @@ ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
 ort.env.wasm.wasmPaths = { wasm: ortWasmUrl };
 
+/** Same cache name the service worker uses for the runtime (see vite.config.ts). */
+const RUNTIME_CACHE = 'fer-neural-runtime';
+
+/**
+ * Stores the ONNX Runtime binary in Cache Storage so it is available offline even if the page was
+ * not yet controlled by the service worker when the voice was installed (first visit).
+ */
+async function ensureRuntimeCached(): Promise<number> {
+  if (typeof caches === 'undefined') return 0;
+  const cache = await caches.open(RUNTIME_CACHE);
+  const hit = await cache.match(ortWasmUrl);
+  if (hit) return Number(hit.headers.get('content-length') ?? 0);
+  const res = await fetch(ortWasmUrl);
+  if (!res.ok) throw new Error(`No se pudo descargar el motor de inferencia (${res.status}).`);
+  await cache.put(ortWasmUrl, res.clone());
+  return (await res.arrayBuffer()).byteLength;
+}
+
 let backend: PiperVitsBackend | null = null;
 let loadedPackId: string | null = null;
 let defaults: VitsInferenceParams | null = null;
@@ -37,6 +55,7 @@ async function handle(msg: WorkerRequest) {
       backend = null;
       loadedPackId = null;
       const t0 = performance.now();
+      void ensureRuntimeCached().catch(() => undefined);
       const config = parsePiperConfig(JSON.parse(new TextDecoder().decode(new Uint8Array(msg.config))));
       backend = await PiperVitsBackend.create(ort as never, new Uint8Array(msg.model), config);
       loadedPackId = msg.packId;
@@ -69,9 +88,8 @@ async function handle(msg: WorkerRequest) {
       cancelled.add(msg.targetId);
       return;
     case 'warmup': {
-      const res = await fetch(ortWasmUrl);
-      const buf = await res.arrayBuffer();
-      post({ type: 'warmed', requestId: msg.requestId, bytes: buf.byteLength });
+      const bytes = await ensureRuntimeCached();
+      post({ type: 'warmed', requestId: msg.requestId, bytes });
       return;
     }
     case 'unload': {

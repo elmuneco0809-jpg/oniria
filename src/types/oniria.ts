@@ -359,6 +359,10 @@ export interface VoiceIdentityProfile {
   dialect?: string;
   /** Custom pronunciations applied before phonemization. */
   pronunciations?: Array<{ word: string; respelling?: string; ipa?: string }>;
+  /** Optional explicit model parameters (real Piper/VITS inputs) set in FER Voice Studio. */
+  ferInference?: { lengthScale?: number; noiseScale?: number; noiseW?: number };
+  /** Name of the FER Voice Studio profile this voice came from (informative). */
+  ferProfileName?: string;
   /** @deprecated v0.5.2 Gemini voice. Only read to migrate old profiles (see LEGACY_GEMINI_TO_FER). */
   geminiVoiceName?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
   /** Free-form direction notes for the character's voice (kept from v0.5.2; informative only). */
@@ -967,4 +971,5 @@ export type AppView =
   | 'cartoon2d'
   | 'fusion'
   | 'reconstructions'
+  | 'voicestudio'
   | 'privacy';

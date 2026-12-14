@@ -161,6 +161,18 @@ export const NightNarratorView: React.FC<NightNarratorViewProps> = ({
     refreshIdentities();
   }, []);
 
+  // If the chosen identity is not installed, select an installed one (same gender first) so the UI
+  // always shows the voice that will really sound.
+  useEffect(() => {
+    if (identities.length === 0) return;
+    const chosen = identities.find((x) => x.identity.id === narratorIdentityId);
+    if (chosen?.available) return;
+    const installed = identities.filter((x) => x.available);
+    if (installed.length === 0) return;
+    const sameGender = installed.find((x) => x.identity.gender === chosen?.identity.gender && x.identity.id !== 'valentina');
+    setNarratorIdentityId((sameGender ?? installed.find((x) => x.identity.id !== 'valentina') ?? installed[0]).identity.id);
+  }, [identities, narratorIdentityId]);
+
   const getPlayer = (): NeuralNarrationPlayer => {
     if (playerRef.current) return playerRef.current;
     const player = new NeuralNarrationPlayer({
@@ -678,8 +690,8 @@ export const NightNarratorView: React.FC<NightNarratorViewProps> = ({
         <div>
           <h1 className="font-editorial text-4xl font-semibold text-white">Narrador Nocturno</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Crea historias extensas desde uno o varios sueños, escúchalas con voz sintetizada y
-            descansa en el modo nocturno con sonido ambiental.
+            Lecturas por capítulos desde tus sueños con voz neuronal generada en tu dispositivo:
+            reanudación exacta, marcadores, temporizador de sueño y ambiente sonoro local.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">

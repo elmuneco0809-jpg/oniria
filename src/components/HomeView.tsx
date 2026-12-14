@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AudioLines,
   ArrowRight,
   BookmarkCheck,
   BookmarkPlus,
@@ -108,6 +109,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       title: 'Dream Fusion',
       meta: 'Mezcla creativa',
       Icon: Layers,
+    },
+    {
+      id: 'voicestudio',
+      title: 'FER Voice Studio',
+      meta: 'Voces neuronales',
+      Icon: AudioLines,
     },
   ];
 

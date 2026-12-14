@@ -11,6 +11,7 @@
 import type { VoiceEmotion, VoiceIdentityProfile } from '../types/oniria';
 import { ferNeuralVoiceEngine, type EngineSynthesisOutput } from '../engineVoice/core/ferNeuralVoiceEngine';
 import { visemeAt, type VisemeMark } from '../engineVoice/synchronization/visemeSync';
+import { voiceStore } from '../engineVoice/cache/voiceStore';
 import type { FerVoiceIdentity } from '../engineVoice/voices/identityCatalog';
 import {
   FER_NEURAL_DISCLOSURE,
@@ -94,6 +95,31 @@ export async function resolveVoiceTarget(requestedIdentityId: string): Promise<R
   return { requestedIdentityId, identity: pick, packId: pick.basePackId, substituted: true };
 }
 
+export type PronunciationEntry = { word: string; respelling?: string; ipa?: string };
+
+let globalLexicon: PronunciationEntry[] | null = null;
+const LEXICON_KEY = 'pronunciation-lexicon';
+
+/** User pronunciations (FER Voice Studio), stored on this device and applied to every line. */
+export async function getGlobalLexicon(): Promise<PronunciationEntry[]> {
+  if (globalLexicon) return globalLexicon;
+  try {
+    globalLexicon = ((await voiceStore.getKv<PronunciationEntry[]>(LEXICON_KEY)) ?? []).filter((e) => e && e.word);
+  } catch {
+    globalLexicon = [];
+  }
+  return globalLexicon;
+}
+
+export async function setGlobalLexicon(entries: PronunciationEntry[]): Promise<void> {
+  const clean = entries
+    .map((e) => ({ word: e.word.trim().slice(0, 60), respelling: e.respelling?.trim().slice(0, 120) || undefined, ipa: e.ipa?.trim().slice(0, 160) || undefined }))
+    .filter((e) => e.word && (e.respelling || e.ipa))
+    .slice(0, 500);
+  await voiceStore.putKv(LEXICON_KEY, clean);
+  globalLexicon = clean;
+}
+
 /**
  * Synthesizes a line with the profile's FER identity. Returns the WAV clip, timings and visemes.
  * Used by the 2D studio and the Night Narrator to generate audio BEFORE final timing.
@@ -129,7 +155,8 @@ export async function synthesizeNeuralClip(params: {
       style: params.styleOverride ?? p.style,
       sentenceSilence: params.sentenceSilence,
       post: p.pitchSemitones ? { pitchSemitones: p.pitchSemitones } : undefined,
-      lexicon: prof.pronunciations,
+      inference: prof.ferInference,
+      lexicon: await mergedLexicon(prof.pronunciations),
     },
     {
       signal: params.signal,
@@ -145,6 +172,12 @@ export async function synthesizeNeuralClip(params: {
     substituted: target.substituted,
     requestedIdentityId: target.requestedIdentityId,
   };
+}
+
+async function mergedLexicon(own?: PronunciationEntry[]): Promise<PronunciationEntry[] | undefined> {
+  const global = await getGlobalLexicon();
+  const merged = [...global, ...(own ?? [])];
+  return merged.length ? merged : undefined;
 }
 
 const IDLE_STATE: ActiveSpeechState = {

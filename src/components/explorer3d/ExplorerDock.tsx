@@ -148,6 +148,9 @@ interface ExplorerDockProps {
   onChangeSoundscape: (type: SoundscapeType) => void;
   voicesEnabled: boolean;
   onToggleVoices: () => void;
+  /** v0.5.3: pre-generates every dialogue with FER neural voices and retimes the timeline. */
+  onPrepareNeuralVoices?: () => void;
+  neuralVoicesStatus?: string | null;
   // Cinema Bridge
   activeFraming: CameraFramingPreset;
   onSelectFraming: (preset: CameraFramingPreset, fov: number) => void;
@@ -321,6 +324,8 @@ export const ExplorerDock: React.FC<ExplorerDockProps> = ({
   onChangeSoundscape,
   voicesEnabled,
   onToggleVoices,
+  onPrepareNeuralVoices,
+  neuralVoicesStatus,
   activeFraming,
   onSelectFraming,
   cameraBookmarks,
@@ -1289,6 +1294,21 @@ export const ExplorerDock: React.FC<ExplorerDockProps> = ({
                     {voicesEnabled ? 'Voces activas' : 'Voces silenciadas'}
                   </button>
                 </div>
+                {onPrepareNeuralVoices && (
+                  <div className="space-y-1 rounded-lg border border-violet-500/25 bg-violet-950/20 p-2">
+                    <button
+                      type="button"
+                      onClick={onPrepareNeuralVoices}
+                      className="w-full rounded-lg border border-violet-400/50 bg-violet-600/25 px-2.5 py-1.5 text-[11px] font-semibold text-violet-100"
+                    >
+                      Preparar voces neuronales (FER)
+                    </button>
+                    <p className="text-[10px] text-slate-400">
+                      {neuralVoicesStatus ??
+                        'Genera en tu dispositivo el audio de todos los diálogos y ajusta la duración de cada evento al audio real.'}
+                    </p>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-1.5">
                   {SOUNDSCAPE_LIST.map((sc) => (
                     <button

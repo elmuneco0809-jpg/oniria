@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AudioLines,
   BookOpen,
   Clapperboard,
   Compass,
@@ -86,6 +87,9 @@ const PrivacyBackupView = lazy(() =>
 const DreamFusionView = lazy(() =>
   import('./components/DreamFusionView').then((m) => ({ default: m.DreamFusionView }))
 );
+const FerVoiceStudioView = lazy(() =>
+  import('./components/FerVoiceStudioView').then((m) => ({ default: m.FerVoiceStudioView }))
+);
 
 const STUDIO_NAV_ITEMS: Array<{
   id: AppView;
@@ -104,6 +108,7 @@ const STUDIO_NAV_ITEMS: Array<{
     Icon: Wand2,
   },
   { id: 'narrator', label: 'Narrador nocturno', shortLabel: 'Narrador', Icon: Moon },
+  { id: 'voicestudio', label: 'FER Voice Studio', shortLabel: 'Voces', Icon: AudioLines },
   { id: 'fusion', label: 'Dream Fusion', shortLabel: 'Fusión', Icon: Layers },
   { id: 'library', label: 'Biblioteca de recursos', shortLabel: 'Biblioteca', Icon: Library },
 ];
@@ -923,6 +928,10 @@ export default function App() {
                     onRequestAIConsent={handleRequestAIConsent}
                     onOpenCartoon2D={() => navigate('cartoon2d')}
                   />
+                )}
+
+                {activeView === 'voicestudio' && (
+                  <FerVoiceStudioView memories={memories} onSaveMemory={handleSaveMemory} />
                 )}
 
                 {activeView === 'privacy' && (

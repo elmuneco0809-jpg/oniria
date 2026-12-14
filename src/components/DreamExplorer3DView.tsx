@@ -37,7 +37,8 @@ import type {
 import { generateId } from '../utils/dreamLogic';
 import { getGraphicsProfileConfig } from '../utils/experienceLogic';
 import { audioEngine } from '../utils/audioEngine';
-import { voiceEngine } from '../utils/voiceEngine';
+import { synthesizeNeuralClip, voiceEngine } from '../utils/voiceEngine';
+import { retimeEventsForAudio } from '../engine2d/voiceAdapter';
 import { useImmersiveFullscreen } from '../hooks/useImmersiveFullscreen';
 import {
   DEFAULT_DREAM_PHYSICS,
@@ -2184,6 +2185,42 @@ export const DreamExplorer3DView: React.FC<DreamExplorer3DViewProps> = ({
     }
   };
 
+  const [neuralVoicesStatus, setNeuralVoicesStatus] = useState<string | null>(null);
+  const handlePrepareNeuralVoices = async () => {
+    const withDialogue = events.filter((e) => e.enabled !== false && e.dialogue?.text?.trim());
+    if (withDialogue.length === 0) {
+      setNeuralVoicesStatus('Esta escena no tiene diálogos.');
+      return;
+    }
+    const durations = new Map<string, number>();
+    const substituted = new Set<string>();
+    try {
+      for (let i = 0; i < withDialogue.length; i++) {
+        const ev = withDialogue[i];
+        const dlg = ev.dialogue!;
+        setNeuralVoicesStatus(`Generando voz ${i + 1}/${withDialogue.length}…`);
+        const spk = objects.find((o) => o.id === dlg.speakerActorId);
+        const clip = await synthesizeNeuralClip({
+          text: dlg.text,
+          profile: dlg.voiceProfile ?? spk?.characterMeta?.voiceIdentity,
+          speakerName: dlg.speakerName,
+          emotionOverride: dlg.emotion,
+        });
+        URL.revokeObjectURL(clip.url); // stays in the local cache; playback reuses it instantly
+        durations.set(ev.id, clip.duration);
+        if (clip.substituted) substituted.add(dlg.speakerName);
+      }
+      const retimed = retimeEventsForAudio(events, durations, 0.6);
+      setEvents(retimed.events);
+      setNeuralVoicesStatus(
+        `${withDialogue.length} diálogo(s) listos en caché local; la línea temporal se ajustó al audio real.` +
+          (substituted.size ? ` Sin voz propia instalada: ${[...substituted].join(', ')} (se usó otra identidad).` : '')
+      );
+    } catch (err) {
+      setNeuralVoicesStatus(err instanceof Error ? err.message : 'No se pudieron preparar las voces.');
+    }
+  };
+
   const handleUpdateEvent = (eventId: string, patch: Partial<DreamExperienceEvent>) => {
     setEvents((prev) => prev.map((ev) => (ev.id === eventId ? { ...ev, ...patch } : ev)));
   };
@@ -2888,6 +2925,8 @@ export const DreamExplorer3DView: React.FC<DreamExplorer3DViewProps> = ({
           soundscapeType={soundscapeType}
           onChangeSoundscape={handleChangeSoundscape}
           voicesEnabled={voicesEnabled}
+          onPrepareNeuralVoices={() => void handlePrepareNeuralVoices()}
+          neuralVoicesStatus={neuralVoicesStatus}
           onToggleVoices={() => {
             setVoicesEnabled((v) => {
               if (v) voiceEngine.stop();
