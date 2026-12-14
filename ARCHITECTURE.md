@@ -1,4 +1,6 @@
-# ARCHITECTURE — ONIRIA v0.4 (Living Dreams)
+# ARCHITECTURE — ONIRIA v0.5.3 (Independence Revolution)
+
+> Las secciones 1–2 describen la base dual y 3D (v0.4) que sigue vigente. Las secciones 3–7 están actualizadas a v0.5.3: ya no existe ningún servicio de IA externo.
 
 ## 1. Arquitectura Dual, Viewport 3D Despejado y Pantalla Completa sin desmontaje
 
@@ -15,15 +17,37 @@ El contenedor raíz `src/App.tsx` mantiene un **único host de vista (`<main>`)*
 - `src/engine3d/dreamWorldValidator.ts` y `src/engine3d/worldMath.ts`: preservan compatibilidad con escenas `v0.1`–`v0.3`, colisiones sólidas, puertas abatibles, escaleras transitables, física vertical y recorridos de cámara.
 - **Optimización en tiempo real**: frustum culling para suspender actualizaciones de animación fuera de cámara, límite `maxActiveActors`, LOD por distancia y recuperación controlada ante `webglcontextlost`.
 
-## 3. Dream to Experience, Voz Ética y Audio Espacial
+## 3. Dream to Experience local, Voz y Audio Espacial
 
-- `server.ts` + `src/services/aiClient.ts`:
-  - `POST /api/ai/dream-to-experience`: envía el relato autorizado a Gemini (`gemini-4-hydrogen`) con `responseSchema` dual (`world` + `events`) validado en servidor y cliente.
-  - `GET /api/voice/status` y `POST /api/voice/synthesize`: reportan de forma transparente el estado real de síntesis local (Web Speech API) frente a conectores externos opcionales no configurados (`503`).
-- `src/utils/voiceEngine.ts`: gestiona perfiles reutilizables `VoiceIdentityProfile` sobre Web Speech API, asegura un único hablante simultáneo (`getMouthOpenLevel`) y muestra siempre la etiqueta de transparencia (*Recreación vocal sintética*).
-- `src/utils/audioEngine.ts`: audio espacial 3D con `StereoPannerNode`, atenuación por distancia respecto al jugador/cámara, reverberación procedural (`ConvolverNode`), mezclador de 5 canales (`voices`, `ambient`, `music`, `sfx`, `reverb`) y síntesis procedural de sonidos animales para las 7 especies.
+- `src/services/localIntelligence.ts` → `src/localIntelligence/producers.ts`:
+  - `generateDreamWorld` / `generateDreamExperience` construyen el mundo y la secuencia de eventos a partir de las oraciones del relato (lugares, personajes, animales, objetos, verbos → animaciones, diálogos con hablante) y los pasan por los mismos validadores estrictos `validateAndSanitizeDreamWorld` y `validateAndSanitizeDreamExperience`. Nada se ejecuta: solo datos declarativos.
+- `src/utils/voiceEngine.ts`: `synthesizeNeuralClip` resuelve la identidad FER del perfil (o una sustituta del mismo género, indicada en pantalla), aplica el diccionario de pronunciación del usuario y devuelve WAV, tiempos por frase y visemas. `OniriaVoiceEngine` reproduce diálogos neuronales con `HTMLAudioElement` y calcula la apertura de boca con `visemeAt(audio.currentTime)` **solo para el hablante activo**. La voz del sistema (Web Speech) se etiqueta como tal.
+- `src/utils/audioEngine.ts`: audio espacial 3D, reverberación procedural, mezclador de 5 canales y sonidos animales procedurales (sin cambios).
 
-## 4. Persistencia Local y Aislamiento del Escenario de Pruebas
+## 4. Persistencia Local
 
-- `src/storage/db.ts`: preserva la base IndexedDB `oniria_dream_archive_v01` (`DB_VERSION = 1`) sin migraciones destructivas; almacena `characterProfile`, `animalProfile` y `voiceIdentity` opcionales dentro de `MemoryItem` y respaldos JSON compatibles con `schemaVersion` `'0.1' | '0.2' | '0.3' | '0.4'`.
-- **Aislamiento estricto**: `isTestScenario === true` bloquea tanto el autoguardado como el guardado manual para impedir que el Escenario de Pruebas contamine el diario personal o `scenes3d`.
+- `src/storage/db.ts`: base `oniria_dream_archive_v01`, `DB_VERSION = 3`, migraciones no destructivas. v0.5.3 solo añade campos opcionales (`DreamRecord.voiceNotes`, progreso y marcadores en `NarrationRecord`, campos FER en `VoiceIdentityProfile`), sin cambiar almacenes.
+- `src/engineVoice/cache/voiceStore.ts`: base separada `fer-neural-voice` (v1): `packs` (voces instaladas como Blobs), `audio` (clips generados, tope 120 MB), `profiles` (perfiles de FER Voice Studio) y `kv` (pronunciaciones, dataset de voz propia).
+- Respaldo JSON `schemaVersion: '0.5.3'` (`src/utils/dreamLogic.ts`, `src/utils/ferVoiceBackupSchema.ts`): incluye perfiles de voz y pronunciaciones validados; compatible con `0.1`–`0.5.3`. Las voces `.ferVoice` no se incluyen por tamaño.
+- **Aislamiento estricto**: `isTestScenario === true` bloquea el guardado del Escenario de Pruebas.
+
+## 5. ONIRIA Local Intelligence (`src/localIntelligence/`)
+
+| Archivo | Función |
+| --- | --- |
+| `textTools.ts` | `correctSpanishText` (corrección conservadora con registro de cambios), `extractDialogues` (comillas, raya en línea con inciso, guion, estilo indirecto), `extractProperNames`, `isKnownPlaceName`, similitud coseno |
+| `lexicon.ts` | Diccionarios de emociones, personas por rol, animales, lugares, objetos, fenómenos, acentos seguros y lugares conocidos |
+| `dreamProcessor.ts` | `processDreamLocally` → mismo contrato que el protocolo (`SanitizedDreamIntelligence`), pasado por `sanitizeDreamIntelligenceResult` |
+| `producers.ts` | Comparación, búsqueda, fusión ficticia, narración, reconstrucción alternativa, guion de director, mundo 3D, experiencia 3D y producción 2D |
+
+`src/services/localIntelligence.ts` expone la misma interfaz que usaba la UI (`processDream`, `semanticSearch`, …), cede un cuadro de animación antes de trabajar y acepta `AbortSignal`. `importPreparedJson` valida JSON preparados por el usuario.
+
+## 6. FER Neural Voice Engine (`src/engineVoice/`)
+
+Normalización → G2P → ids de fonemas → inferencia VITS en Web Worker (onnxruntime-web WASM) → efectos posteriores → WAV + visemas → caché. Detalles en `FER_NEURAL_VOICE_ENGINE.md`; formato de paquetes en `VOICE_PACK_FORMAT.md`.
+
+## 7. Red y modo sin conexión
+
+- `server.ts` (Express) solo sirve la app, `GET /api/health`, `GET /voices/index.json` y `/voices/*` (paquetes del mismo origen). No hay claves ni proxies a terceros.
+- `vite.config.ts`: precaché de la app (sin el `.wasm`), `.wasm` del mismo origen en caché `fer-neural-runtime`, rutas `/api/` y `/voices/` fuera del *navigate fallback*.
+- Detalles y prueba E2E con registro de red en `OFFLINE_ARCHITECTURE.md`.

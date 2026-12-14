@@ -1,5 +1,33 @@
 # CHANGELOG — ONIRIA
 
+## v0.5.3 — INDEPENDENCE REVOLUTION (2026-12-14)
+
+### Eliminado
+- **Toda dependencia de IA externa**: `@google/genai`, `GEMINI_API_KEY`, `src/services/aiClient.ts`, endpoints `/api/ai/*` y `/api/voice/*`, las voces Gemini TTS (Kore, Zephyr, Puck, Charon, Fenrir), la transcripción con Gemini, Google Fonts en tiempo de ejecución y la dependencia `dotenv`. La app ya no envía relatos, audios ni fotos a ningún servicio.
+
+### Añadido
+- **ONIRIA Local Intelligence** (`src/localIntelligence/`, `src/services/localIntelligence.ts`): reemplazo local con la misma interfaz que usaba la UI. Corrección conservadora (acentos seguros, interrogativos tras «¿», lugares como Pátzcuaro, verbos de diálogo «preguntó»), diálogos con raya `—` en línea y con inciso («—¿Dónde estás? —preguntó mi mamá»), comillas y guion; nombres propios y lugares (conocidos o tras «en/hacia/desde», con confirmación); emociones solo explícitas; títulos sin preposiciones colgando; búsqueda con sinónimos; comparación; narración solo con textos del usuario; fusión ficticia; mundos 3D, experiencias y producciones 2D validados.
+- **Importación de JSON preparado** en la captura de sueños (con «Plantilla JSON» del análisis local) y en el Estudio 2D; validación por listas cerradas.
+- **FER Neural Voice Engine** (`src/engineVoice/`): normalizador español (números, fechas, horas, dinero, abreviaturas, risas, emojis, nombres purépechas/nahuas) para MX, Michoacán, AR, CO y 419; G2P propio (99,16 % de palabras exactas frente a eSpeak-NG); inferencia Piper/VITS con onnxruntime-web 1.31.1 en Web Worker; 10 estilos con limitaciones declaradas; efectos posteriores (tono, ganancia, susurro); visemas; caché local (tope 120 MB); un modelo en memoria con descarga por inactividad.
+- **Formato `.ferVoice` v1** con manifiesto, licencia, procedencia y SHA-256; 3 paquetes: MATEO, ELENA, VALENTINA. Identidades sin modelo (ONIRIA, SANTIAGO, VICENTE, LUCÍA, EFRAÍN) marcadas como pendientes.
+- **FER Voice Studio** (`src/components/FerVoiceStudioView.tsx`): instalación con tamaño y licencia, prueba y comparación A/B, parámetros de inferencia separados de efectos, WAV, perfiles, asignación a personajes, pronunciaciones y dataset de voz propia con consentimiento (ZIP estilo LJSpeech).
+- **Narrador Nocturno**: capítulos, preparación anticipada, marcadores, reanudación, temporizador de sueño con desvanecido, volumen de voz independiente, exportación WAV completa y Media Session.
+- **2D y 3D con voz primero**: generación de todas las líneas antes de fijar tiempos (`retimeEventsForAudio`), boca solo del hablante; botón «Preparar voces neuronales» en el Explorador 3D.
+- **Notas de voz** en los sueños (grabar o adjuntar), conservadas para transcripción manual; aviso de privacidad del dictado del navegador en captura y diario.
+- **Respaldo `0.5.3`**: incluye perfiles de voz y pronunciaciones (restauración aditiva); compatible con `0.1`–`0.5.3`.
+- Documentos nuevos: `FER_NEURAL_VOICE_ENGINE.md`, `VOICE_PACK_FORMAT.md`, `OFFLINE_ARCHITECTURE.md`, `VOICE_TRAINING_GUIDE.md`, `THIRD_PARTY_LICENSES.md`, `CLAUDE.md`.
+
+### Migración (no destructiva)
+- Perfiles vocales `gemini_neural` se leen como `fer_neural`; `geminiVoiceName` se traduce a una identidad FER (Kore/Zephyr → ELENA, Puck/Charon/Fenrir → MATEO) sin reescribir datos guardados.
+- La base del diario sigue en `DB_VERSION = 3`; las voces usan una base separada `fer-neural-voice`.
+
+### Verificado
+- **104/104 pruebas** (`npm test`), `tsc --noEmit` y `vite build` sin errores.
+- E2E en Chromium (servidor de producción): instalación de voz, síntesis en línea y **sin conexión tras recargar** (RTF ≈ 0,24), Narrador y 2D sin conexión, persistencia de IndexedDB y **0 solicitudes externas** de 126 registradas.
+- **No verificado**: iPhone 11 físico.
+
+---
+
 ## v0.5.2 — GEMINI NEURAL VOICES (2026-12-12)
 
 ### Añadido

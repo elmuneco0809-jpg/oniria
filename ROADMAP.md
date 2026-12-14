@@ -28,8 +28,22 @@
 - Recepción Inteligente de sueños, página individual de 6 pestañas con relato original inmutable y ampliaciones fechadas, 7 vistas de archivo, importación masiva multiformato y estadísticas reales diferenciando *Días sin recuerdo* vs *Días sin registro*.
 - Memoria permanente con variaciones y fusión autorizada de duplicados, aristas confirmadas vs sugeridas en el Atlas, estudio Dream Fusion ficticio trazable, panel de automatización, IndexedDB v3 y respaldos compatibles `v0.1`–`v0.5.1` + exportación `.md`.
 
+## v0.5.2 — Gemini Neural Voices (Reemplazado)
+- Voces Gemini TTS en el servidor. Retirado por completo en v0.5.3.
+
+## v0.5.3 — Independence Revolution (Completado)
+- Fase A: eliminación de toda IA externa; servidor reducido a archivos estáticos y voces del mismo origen.
+- Fase B: ONIRIA Local Intelligence + importación de JSON preparado.
+- Fase C: FER Neural Voice Engine (normalizador, G2P propio, inferencia Piper/VITS en WASM, `.ferVoice`, caché, visemas).
+- Fase D: FER Voice Studio (voces, pruebas A/B, perfiles, pronunciaciones, dataset de voz propia).
+- Fase E: integración con Narrador Nocturno (capítulos, marcadores, temporizador), 2D y 3D (audio primero, visemas).
+- Fase F: verificación sin conexión con registro de red, documentación y licencias.
+
 ## v0.6 — Próximas evoluciones propuestas
-- Validación y medición real de FPS/memoria en hardware físico iPhone 11 / iOS Safari (PWA standalone y orientación física).
-- Conexión del adaptador vocal 2D/3D con el motor vocal neuronal de ANIMA y motor musical propio sincronizado a la línea temporal.
+- **Prueba en iPhone 11 físico** (Safari y PWA instalada): RTF real, memoria, pantalla bloqueada, dictado.
+- Modelos propios para las identidades pendientes (ONIRIA, VICENTE, LUCÍA, EFRAÍN, SANTIAGO), entrenados con grabaciones autorizadas (ver `VOICE_TRAINING_GUIDE.md`).
+- Transcripción automática local ligera (si un modelo cabe en la memoria de un iPhone 11).
+- Variantes cuantizadas (int8) de las voces para acelerar la inferencia en móviles.
+- Motor musical propio sincronizado a la línea temporal.
 - Exportación de producciones 2D/3D a video final (`16:9` y `9:16`) con subtítulos integrados.
 - Ampliación de props, prendas, animales 2D y sincronización cifrada opcional entre dispositivos.

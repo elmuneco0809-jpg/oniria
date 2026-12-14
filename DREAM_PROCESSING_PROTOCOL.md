@@ -1,7 +1,9 @@
-# ONIRIA — DREAM PROCESSING PROTOCOL (v0.5.1)
+# ONIRIA — DREAM PROCESSING PROTOCOL (v0.5.3)
 
-**Estado**: Permanente y versionado (`0.5.1`) · **Organización**: FER STUDIOS  
-**Uso**: Cargado dinámicamente por el servidor seguro de ONIRIA e inyectado en cada solicitud a Gemini.
+**Estado**: Permanente y versionado (`0.5.3`) · **Organización**: FER STUDIOS
+**Uso**: Reglas que aplican **ONIRIA Local Intelligence** (en el dispositivo) y los validadores de ONIRIA a todo resultado, incluidos los JSON preparados que el usuario importe. Desde v0.5.3 ONIRIA no envía relatos a ningún servicio externo de IA.
+
+> Nota v0.5.3: el procesamiento local es por reglas. Cuando una sección pide algo que las reglas no pueden hacer con certeza (por ejemplo, interpretar), ONIRIA **no lo inventa**: deja el campo vacío o marca la entidad para confirmación. La sección 4 sigue vigente: todo lo automático se etiqueta como inferencia.
 
 ---
 

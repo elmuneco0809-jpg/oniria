@@ -1,25 +1,32 @@
-# PROJECT_STATE — ONIRIA v0.5.2 (Dream Intelligence + Gemini Neural Voices)
+# PROJECT_STATE — ONIRIA v0.5.3 (Independence Revolution)
 
-- **Versión actual**: `0.5.2`
-- **Estado general**: ONIRIA v0.5.2 integra **síntesis de voz neuronal nativa mediante Google Gemini 3.8 TTS** (`gemini-3.8-flash-lite-tts` y `gemini-3.8-flash-tts`) en el Narrador Nocturno, la Biblioteca de Recuerdos (perfiles vocales reutilizables con Diseño de Voz), el Estudio 2D Dream Cartoon y el Explorador 3D Living Dreams, conservando al 100 % el respaldo local Web Speech API sin conexión y todos los módulos previos de v0.1–v0.5.1. Verificada con **54/54 pruebas unitarias** (`node:test`), pruebas en vivo del endpoint `/api/voice/synthesize` devolviendo audio WAV RIFF real (`68 KB` y `97 KB`), compilación TypeScript/Vite PWA sin errores (`tsc --noEmit` + `vite build`) e inspección visual en Chromium (`1366×820` y `390×844`) con **0 errores de consola** y **0 desbordamiento horizontal**. Archivo personal vacío por diseño al iniciar.
+- **Versión actual**: `0.5.3`
+- **Estado general**: ONIRIA ya no usa ningún servicio de IA externo. El procesamiento de sueños corre con **ONIRIA Local Intelligence** (reglas y diccionarios) y las voces con el **FER Neural Voice Engine** (inferencia neuronal real Piper/VITS en el navegador). Verificado con **104/104 pruebas** (`npm test`), `tsc --noEmit` sin errores, `vite build` correcto y una prueba E2E en Chromium que sintetiza **sin conexión** y registra 0 solicitudes externas.
 
 ## Estado honesto por subsistema
 
-| Subsistema | Estado | Notas técnicas |
+| Subsistema | Estado | Notas |
 | --- | --- | --- |
-| Motor de Voces Neuronales Gemini (`server.ts`, `voiceCatalog.ts`, `voiceEngine.ts`, `voiceAdapter.ts`) | Implementado y comprobado en vivo | Cliente dedicado `v1beta` en servidor para `gemini-3.8-flash-lite-tts` (síntesis rápida) y `gemini-3.8-flash-tts` (Voice Design y diálogo dual de 2 hablantes). 5 timbres (`Kore`, `Zephyr`, `Puck`, `Charon`, `Fenrir`), caché WAV acotada en memoria, descarga `.wav` en Narrador Nocturno, síntesis por diálogo en 2D Cartoon, reproducción en 3D con respaldo local Web Speech API y etiquetado ético permanente. |
-| Protocolo Permanente (`DREAM_PROCESSING_PROTOCOL.md`) | Implementado y comprobado | Cargado dinámicamente desde servidor (`GET /api/ai/protocol-status` → `loaded: true, version: "0.5.1"`). Reglas fijas de preservación original, voz mexicana, no invención, guardrails de pesadilla/lucidez y no diagnóstico. |
-| Motor Puro de Dream Intelligence (`src/utils/dreamIntelligence.ts`) | Implementado y comprobado | 4 niveles de registro, 22 categorías base + personalizadas, detección de intención/duplicados/ampliaciones, importación masiva multiformato, saneamiento estricto por lista blanca, conexiones confirmadas vs sugeridas, estadísticas reales, fusión autorizada de recuerdos y Dream Fusion trazable. |
-| Endpoints Seguros de IA (`server.ts`, `aiClient.ts`) | Implementado y comprobado (servidor + contrato) | `POST /api/ai/process-dream` (`gemini-4-hydrogen`, multimodal hasta 3 imágenes), `POST /api/ai/transcribe-audio` (`gemini-3.5-transcribe`), `POST /api/ai/semantic-search`, `POST /api/ai/dream-fusion`, `GET /api/voice/status`, `POST /api/voice/synthesize` y `GET /api/ai/protocol-status`. Requieren autorización explícita del usuario y `GEMINI_API_KEY` en servidor. |
-| Recepción Inteligente (`SmartDreamIntake.tsx`) | Implementado y comprobado | Texto libre, dictado en vivo, audio por Gemini, fotos/dibujos (hasta 3), botón rápido «Hoy no recuerdo nada», selector de 4 niveles, alertas de duplicado/ampliación, 3 niveles de automatización, Cancelar/Reintentar/Reanudar y confirmación de entidades ambiguas. |
-| Página Individual de 6 Pestañas (`DreamDetailTabsView.tsx`) | Implementado y comprobado | `Relato` (5 versiones + ampliaciones fechadas + preguntas no sugestivas), `Personajes y lugares`, `Conexiones`, `Análisis` (3 momentos emocionales + interpretación opcional), `Producciones` (5 modalidades) e `Historial` + exportación `.txt`/`.json`. |
-| Importación Masiva, Estadísticas y 7 Vistas (`DreamJournalView.tsx`) | Implementado y comprobado | `BulkDreamImportModal` (preserva fechas históricas, detecta duplicados y excluye bloques que no son sueños), `DreamStatisticsPanel` (separa *Días sin recuerdo* vs *Días sin registro*), 7 vistas de archivo, filtros combinables y búsqueda semántica. |
-| Dream Fusion, Atlas y Memoria Permanente | Implementado y comprobado | `DreamFusionView.tsx` (obras ficticias trazables), `DreamAtlasView.tsx` (aristas sólidas confirmadas vs discontinuas sugeridas con motivos), `MemoryLibraryView.tsx` (origen, apodos, rasgos, distribución espacial, variaciones oníricas, perfil vocal neuronal y fusión autorizada de duplicados) y automatización en `PrivacyBackupView.tsx`. |
-| Persistencia IndexedDB v3 y Respaldos v0.5.1 | Implementado y comprobado | Migración no destructiva (`collections`, `fusions`), respaldo completo JSON `schemaVersion: '0.5.1'` compatible hacia atrás con `0.1`–`0.5` y exportación legible en Markdown (`.md`). |
-| Módulos v0.1–v0.5.0 (2D Cartoon, 3D Living Dreams, «El restaurante de sushi») | Preservado y comprobado | Todas las funciones, pruebas y pantallas anteriores siguen operativas sin regresiones. |
+| Eliminación de IA externa | Hecho y verificado | Sin `@google/genai`, `GEMINI_API_KEY`, `aiClient.ts` ni endpoints `/api/ai/*`. Servidor: `/api/health`, `/voices/index.json`, `/voices/*`. Fuentes empaquetadas (sin Google Fonts). Textos de la interfaz sin menciones a Gemini. |
+| ONIRIA Local Intelligence | Hecho y probado (24 pruebas) | Corrección conservadora (acentos seguros, interrogativos, lugares conocidos, verbos de diálogo), diálogos con raya/comillas/guion y hablante del inciso, nombres y lugares, emociones solo explícitas, títulos sin palabras colgando, conexiones, búsqueda, comparación, narración, fusión ficticia y 2D/3D validados. Prueba que bloquea `fetch`, `XMLHttpRequest`, `WebSocket` y `EventSource`: 0 llamadas. |
+| Importación de JSON preparado | Hecho | Sueño (captura + plantilla), 2D (Estudio 2D) y 3D (Explorador, ya existía). Validación por listas cerradas. |
+| FER Neural Voice Engine | Hecho y probado | Inferencia real con onnxruntime-web 1.31.1 (WASM, un hilo) en Web Worker; G2P propio con 99,16 % de palabras exactas frente a eSpeak-NG; cola exclusiva, cancelación, un modelo en memoria, descarga por inactividad (4 min), caché de audio con tope de 120 MB. |
+| Identidades vocales | 3 de 8 disponibles | MATEO (es_MX ald medium), ELENA (es_MX claude high), VALENTINA (es_AR daniela high, lenta: RTF ≈ 2,1 en CPU de servidor). Pendientes y marcadas como tales: ONIRIA, SANTIAGO, VICENTE, LUCÍA, EFRAÍN. |
+| Paquetes `.ferVoice` | Hecho y probado | Formato binario con manifiesto, licencia, procedencia y SHA-256 por archivo; rechazo de paquetes alterados y rutas peligrosas. 3 paquetes construidos. |
+| FER Voice Studio | Hecho | Instalar/desinstalar, tamaños, licencias, prueba y comparación A/B, inferencia vs efectos, WAV, perfiles, asignación a personajes, pronunciaciones, dataset de voz propia con consentimiento. |
+| Narrador Nocturno | Hecho | Capítulos, preparación anticipada, marcadores, reanudación, temporizador con desvanecido, velocidad, volumen de voz (aviso en iOS), WAV completo, Media Session. |
+| 2D Cartoon y 3D Living Dreams | Hecho | Audio generado antes de fijar tiempos; visemas solo para el hablante; sustituciones de identidad visibles. |
+| Notas de voz y transcripción | Parcial (honesto) | Grabar/adjuntar y conservar: hecho. Transcripción automática local: **no incluida**; transcripción manual. El dictado del navegador muestra un aviso porque puede usar servidores de Apple/Google. |
+| Persistencia y respaldos | Hecho y probado | IndexedDB del diario sin cambios destructivos (v3); voces en base separada `fer-neural-voice` v1; respaldo `0.5.3` con perfiles de voz y pronunciaciones (restauración aditiva). |
+| Sin conexión (PWA) | Verificado en Chromium | Precaché de la app, runtime WASM en Cache Storage, voces en IndexedDB. E2E: síntesis tras recargar sin red, Narrador y 2D sin red, 0 solicitudes externas de 126. |
 
-## Limitaciones conocidas y pruebas pendientes (v0.5.2)
-1. **Hardware real iPhone 11 / iOS Safari**: las vistas móviles (`390×844`) y de escritorio (`1366×820`) se verificaron en Chromium headless, no en un iPhone 11 físico ni en Safari iOS real; la reproducción de audio tras toque de usuario, dictado en vivo, captura de cámara y FPS en dispositivo físico quedan pendientes de prueba en hardware real.
-2. **Exportación de video final (MP4/WebM)**: la línea temporal 2D se previsualiza en tiempo real en `16:9` y `9:16` (ahora con voces neuronales Gemini), pero la exportación a archivo de video final queda pendiente para una versión posterior.
-3. **Funciones con Gemini en vivo**: las voces neuronales Gemini TTS, el procesamiento inteligente, la transcripción de audio, la búsqueda semántica y Dream Fusion requieren conexión a internet y `GEMINI_API_KEY` configurada en el servidor; el archivo local y la voz Web Speech API siguen funcionando 100 % offline.
+## Limitaciones conocidas y pendientes
 
+1. **iPhone 11 físico**: no se ha probado en el dispositivo. Rendimiento de inferencia, memoria, audio con pantalla bloqueada y dictado en Safari iOS real quedan pendientes. No se afirma compatibilidad completa con iPhone.
+2. **VALENTINA** es un modelo pesado (114 MB, ~8 veces más lento que MATEO): experimental en iPhone.
+3. **Estilos emocionales**: los modelos no tienen control emocional entrenado; cada estilo es una aproximación declarada (parámetros reales + efectos posteriores).
+4. **5 identidades pendientes** hasta que exista un modelo real con licencia y, en su caso, consentimiento.
+5. **Transcripción automática local** no incluida.
+6. **Local Intelligence** es por reglas: puede omitir matices o clasificar mal nombres poco comunes; las entidades ambiguas piden confirmación.
+7. **Exportación de video final** (MP4/WebM) sigue pendiente desde v0.5.
+8. Los paquetes `.ferVoice` no entran en el respaldo JSON (por tamaño): hay que conservarlos aparte.
