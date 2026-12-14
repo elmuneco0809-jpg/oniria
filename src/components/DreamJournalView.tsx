@@ -586,14 +586,8 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
   };
 
   const handleAnalyzeWithAI = () => {
-    if (!isOnline) {
-      setAiError(
-        'Gemini requiere conexión a internet. Tu sueño permanece seguro localmente y podrás analizarlo cuando vuelvas a tener red.'
-      );
-      return;
-    }
     if (!form.originalNarrative.trim()) {
-      setAiError('Escribe primero el relato original para poder analizarlo con Gemini.');
+      setAiError('Escribe primero el relato original para poder procesarlo.');
       return;
     }
     onRequestAIConsent(async () => {
@@ -637,10 +631,10 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
         }));
         setPendingExtracted(res.result.extractedEntities ?? []);
         setStatusMessage(
-          'Análisis de Gemini completado. Tu relato original permaneció intacto; revisa el relato organizado, conexiones y propuesta cinematográfica.'
+          'Procesamiento local completado. Tu relato original permaneció intacto; revisa la corrección, las entidades detectadas y las conexiones.'
         );
       } catch (err) {
-        setAiError(err instanceof Error ? err.message : 'Error al analizar con Gemini.');
+        setAiError(err instanceof Error ? err.message : 'Error al procesar el relato.');
       } finally {
         setAiLoading(false);
       }
@@ -648,12 +642,6 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
   };
 
   const handleRebuildDreamIn3D = (dream: DreamRecord) => {
-    if (!isOnline) {
-      setAiError(
-        '«Reconstruir en 3D» con Gemini requiere conexión a internet. Puedes abrir el Explorador 3D manualmente sin conexión.'
-      );
-      return;
-    }
     if (!onSaveScene3D || !onOpenExplorer3D) return;
     onRequestAIConsent(async () => {
       setWorldLoading(true);
@@ -688,7 +676,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
         setAiError(
           err instanceof Error
             ? err.message
-            : 'No se pudo reconstruir el escenario 3D con Gemini.'
+            : 'No se pudo reconstruir el escenario 3D.'
         );
       } finally {
         setWorldLoading(false);
@@ -917,7 +905,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-editorial text-2xl font-semibold text-white">
-                Comparador narrativo con Gemini
+                Comparador narrativo (local)
               </h2>
               <p className="text-xs text-slate-400">
                 Marca dos o más sueños en la línea temporal para explorar motivos recurrentes y
@@ -990,9 +978,9 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
               </div>
               <button
                 type="button"
-                disabled={!searchQuery.trim() || semanticLoading || !isOnline}
+                disabled={!searchQuery.trim() || semanticLoading}
                 onClick={handleRunSemanticSearch}
-                title="Búsqueda semántica con Gemini"
+                title="Búsqueda por ideas y sinónimos (local)"
                 className="min-h-[44px] px-3 rounded-xl border border-violet-400/40 bg-violet-500/15 hover:bg-violet-500/25 disabled:opacity-40 text-xs text-violet-100 flex items-center gap-1"
               >
                 {semanticLoading ? (
@@ -1559,12 +1547,11 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-100">
-                    Procesamiento inteligente con Gemini
+                    Procesamiento local (ONIRIA Local Intelligence)
                   </h3>
                   <p className="text-xs text-slate-400">
-                    {isOnline
-                      ? 'Genera título, relato organizado, entidades, emociones, conexiones con sueños previos y propuesta cinematográfica.'
-                      : 'Requiere conexión a internet. Tu registro local sigue funcionando normalmente.'}
+                    Corrección conservadora, título, párrafos, entidades, emociones y conexiones con tus sueños
+                    previos mediante reglas en tu dispositivo. No interpreta ni inventa: tu relato original no se modifica.
                   </p>
                 </div>
                 <button
@@ -1574,11 +1561,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-violet-400/50 bg-violet-600/20 px-4 py-2 text-xs font-semibold text-violet-100 hover:bg-violet-600/35 disabled:opacity-50"
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  {aiLoading
-                    ? 'Analizando con Gemini…'
-                    : isOnline
-                      ? 'Procesar con Gemini'
-                      : 'Sin conexión (requiere red)'}
+                  {aiLoading ? 'Procesando…' : 'Procesar en el dispositivo'}
                 </button>
               </div>
               {aiError && <p className="text-xs text-rose-300">{aiError}</p>}
@@ -1695,7 +1678,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
                 rows={4}
                 value={form.correctedNarrative}
                 onChange={(e) => setForm((p) => ({ ...p, correctedNarrative: e.target.value }))}
-                placeholder="Opcional: versión revisada por ti o asistida por Gemini manteniendo tu voz narrativa."
+                placeholder="Opcional: versión revisada por ti (o la corrección local) manteniendo tu voz narrativa."
                 className="mt-1.5 w-full rounded-xl border border-slate-700/80 bg-[#06070d] p-3.5 text-sm leading-relaxed text-slate-200 placeholder:text-slate-500 focus:border-violet-500 focus:outline-none"
               />
             </div>

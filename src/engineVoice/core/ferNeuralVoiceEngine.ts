@@ -128,6 +128,8 @@ export class FerNeuralVoiceEngine {
     await requestPersistentStorage();
     await voiceStore.putPack(pack);
     if (this.loadedPackId === pack.id) await this.unload();
+    // Keep the inference runtime available offline from now on (best effort).
+    void this.warmRuntime().catch(() => undefined);
     return pack;
   }
 
@@ -204,6 +206,7 @@ export class FerNeuralVoiceEngine {
         return;
       case 'result':
       case 'unloaded':
+      case 'warmed':
         this.pending.delete(msg.requestId);
         p.resolve(msg);
         return;
@@ -222,6 +225,24 @@ export class FerNeuralVoiceEngine {
       if ('requestId' in msg) this.pending.set(msg.requestId, { resolve, reject, onProgress });
       w.postMessage(msg, transfer);
     });
+  }
+
+  private exclusiveChain: Promise<unknown> = Promise.resolve();
+
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.exclusiveChain.catch(() => undefined).then(fn);
+    this.exclusiveChain = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * Downloads the ONNX Runtime binary from this app's own origin once, so the service worker
+   * keeps it and voices work offline afterwards. Does not load any model into memory.
+   */
+  async warmRuntime(): Promise<number> {
+    if (!this.isSupported()) return 0;
+    const msg = await this.call<{ bytes: number }>({ type: 'warmup', requestId: uid() });
+    return msg.bytes;
   }
 
   private touchIdle() {
@@ -257,17 +278,20 @@ export class FerNeuralVoiceEngine {
     }
   }
 
+  /** Frees the model memory (terminates the worker). Waits for any job in progress. */
   async unload(): Promise<void> {
-    if (!this.worker) return;
-    try {
-      await this.call({ type: 'unload', requestId: uid() });
-    } catch {
-      /* ignore */
-    }
-    this.worker.terminate();
-    this.worker = null;
-    this.loadedPackId = null;
-    this.emit();
+    return this.exclusive(async () => {
+      if (!this.worker) return;
+      try {
+        await this.call({ type: 'unload', requestId: uid() });
+      } catch {
+        /* ignore */
+      }
+      this.worker?.terminate();
+      this.worker = null;
+      this.loadedPackId = null;
+      this.emit();
+    });
   }
 
   // ---------- synthesis ----------
@@ -307,13 +331,17 @@ export class FerNeuralVoiceEngine {
     const onAbort = () => this.worker?.postMessage({ type: 'cancel', targetId: requestId } satisfies WorkerRequest);
     options.signal?.addEventListener('abort', onAbort);
     try {
-      await this.ensureLoaded(packId);
-      if (options.signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
-      const msg = await this.call<{ result: SynthesisResult }>(
-        { type: 'synthesize', requestId, packId, request },
-        [],
-        options.onProgress
-      );
+      // One job at a time: a model switch can never happen in the middle of another request.
+      const msg = await this.exclusive(async () => {
+        if (options.signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+        await this.ensureLoaded(packId);
+        if (options.signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
+        return this.call<{ result: SynthesisResult }>(
+          { type: 'synthesize', requestId, packId, request },
+          [],
+          options.onProgress
+        );
+      });
       const r = msg.result;
       const wavBytes = encodeWavPcm16(r.samples, r.sampleRate);
       const wav = new Blob([wavBytes as unknown as BlobPart], { type: 'audio/wav' });

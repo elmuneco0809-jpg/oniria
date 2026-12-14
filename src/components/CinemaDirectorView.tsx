@@ -197,7 +197,7 @@ export const CinemaDirectorView: React.FC<CinemaDirectorViewProps> = ({
     });
     setScenes([firstScene]);
     setProvenance('confirmed_memory');
-    setNotice('Estructura base preparada desde tu sueño. Puedes editar manualmente o expandir con Gemini.');
+    setNotice('Estructura base preparada desde tu sueño. Puedes editar manualmente o generar la estructura local.');
   };
 
   const buildExternalPrompt = (scene: CinemaScene, bible: ContinuityBible): string => {
@@ -215,7 +215,7 @@ export const CinemaDirectorView: React.FC<CinemaDirectorViewProps> = ({
     return parts.filter(Boolean).join(' ');
   };
 
-  const handleGenerateWithGemini = () => {
+  const handleGenerateLocal = () => {
     if (!selectedDream) {
       setError('Selecciona un sueño registrado para generar la producción audiovisual.');
       return;
@@ -247,7 +247,7 @@ export const CinemaDirectorView: React.FC<CinemaDirectorViewProps> = ({
         setProvenance('ai_inference');
         setNotice('Guion, storyboard y prompts generados con continuidad visual. Guarda la producción si deseas conservarla.');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'No se pudo generar el guion con Gemini.');
+        setError(err instanceof Error ? err.message : 'No se pudo generar el guion.');
       } finally {
         setGenerating(false);
       }
@@ -510,12 +510,12 @@ export const CinemaDirectorView: React.FC<CinemaDirectorViewProps> = ({
               <div className="flex flex-col gap-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={handleGenerateWithGemini}
+                  onClick={handleGenerateLocal}
                   disabled={generating || !selectedDream}
                   className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  {generating ? 'Dirigiendo escenas con Gemini…' : 'Generar producción con Gemini'}
+                  {generating ? 'Organizando escenas…' : 'Generar producción (local)'}
                 </button>
                 <button
                   type="button"
@@ -523,7 +523,7 @@ export const CinemaDirectorView: React.FC<CinemaDirectorViewProps> = ({
                   onClick={() => selectedDream && initManualFromDream(selectedDream)}
                   className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-[#06070d] px-4 text-xs font-medium text-slate-200 hover:border-emerald-400/50"
                 >
-                  Preparar guion manual (sin IA)
+                  Preparar guion manual
                 </button>
               </div>
             </div>

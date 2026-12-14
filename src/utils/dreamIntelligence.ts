@@ -676,7 +676,7 @@ export function parseMultiDreamDocument(
   return { sourceFilename: filename, candidates, excludedItems, warnings };
 }
 
-// --- Strict Sanitizer & Guardrails for Gemini Dream Intelligence Output ---
+// --- Strict Sanitizer & Guardrails for Dream Intelligence Output (local or imported JSON) ---
 
 export interface SanitizedDreamIntelligence {
   entryLevel: DreamEntryLevel;

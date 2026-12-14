@@ -432,7 +432,7 @@ function evaluateCameraTrack(
 }
 
 // ============================================================================
-// STRICT ALLOWLIST SANITIZER FOR GEMINI "DREAM TO CARTOON" DIRECTOR OUTPUT
+// STRICT ALLOWLIST SANITIZER FOR "DREAM TO CARTOON" DIRECTOR OUTPUT (local or imported JSON)
 // ============================================================================
 
 export function validateAndSanitizeCartoonProduction(

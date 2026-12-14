@@ -412,7 +412,7 @@ export const MemoryLibraryView: React.FC<MemoryLibraryViewProps> = ({
                 className="min-h-[40px] rounded-lg border border-slate-700 bg-[#06070d] px-3 text-xs text-slate-200"
               >
                 <option value="confirmed_memory">Recuerdo confirmado</option>
-                <option value="ai_inference">Inferencia IA</option>
+                <option value="ai_inference">Inferencia automática</option>
                 <option value="fictional">Contenido ficticio</option>
               </select>
             </div>

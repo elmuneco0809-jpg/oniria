@@ -483,7 +483,7 @@ export function buildProceduralObject(
   const kind = item.kind ?? 'monolito';
   const group = new THREE.Group();
 
-  // Primary custom material override (only cloned when user/Gemini specifies custom material/color)
+  // Primary custom material override (only cloned when the user or imported JSON specifies custom material/color)
   let primaryOverride: THREE.MeshStandardMaterial | null = null;
   const presetMat = getPresetMaterial(item.materialPreset, mats);
   if (presetMat || item.colorHex || item.roughness !== undefined || item.metalness !== undefined) {

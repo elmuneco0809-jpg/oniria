@@ -68,6 +68,12 @@ async function handle(msg: WorkerRequest) {
     case 'cancel':
       cancelled.add(msg.targetId);
       return;
+    case 'warmup': {
+      const res = await fetch(ortWasmUrl);
+      const buf = await res.arrayBuffer();
+      post({ type: 'warmed', requestId: msg.requestId, bytes: buf.byteLength });
+      return;
+    }
     case 'unload': {
       if (backend) await backend.dispose();
       backend = null;
@@ -79,15 +85,25 @@ async function handle(msg: WorkerRequest) {
   }
 }
 
+// Jobs run strictly one after another (a load can never replace the model during an inference).
+// Cancellation messages bypass the queue so they take effect between sentences.
+let queue: Promise<void> = Promise.resolve();
+
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const msg = event.data;
-  handle(msg).catch((err: unknown) => {
-    const name = err instanceof Error ? err.name : 'Error';
-    post({
-      type: 'error',
-      requestId: 'requestId' in msg ? msg.requestId : '',
-      name,
-      message: err instanceof Error ? err.message : String(err),
-    });
-  });
+  if (msg.type === 'cancel') {
+    cancelled.add(msg.targetId);
+    return;
+  }
+  queue = queue.then(() =>
+    handle(msg).catch((err: unknown) => {
+      const name = err instanceof Error ? err.name : 'Error';
+      post({
+        type: 'error',
+        requestId: 'requestId' in msg ? msg.requestId : '',
+        name,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    })
+  );
 };

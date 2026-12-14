@@ -24,7 +24,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'ONIRIA — The Dream Archive',
           short_name: 'ONIRIA',
-          description: 'Un universo construido mientras duermes. Archivo personal y estudio creativo de recuerdos oníricos.',
+          description: 'Un universo construido mientras duermes. Archivo personal y estudio creativo de recuerdos oníricos. Funciona sin servicios externos.',
           theme_color: '#06070d',
           background_color: '#06070d',
           display: 'standalone',
@@ -55,37 +55,22 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          // App shell (JS/CSS/HTML/fonts/icons) is precached so ONIRIA opens without internet.
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,jpg,woff,woff2}'],
+          // The ONNX Runtime WASM binary (~12 MB) is NOT precached: it is downloaded the first
+          // time a neural voice is installed or used (same origin only) and then kept offline.
+          globIgnores: ['**/*.wasm'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/voices\//],
           runtimeCaching: [
             {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.wasm'),
               handler: 'CacheFirst',
               options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
+                cacheName: 'fer-neural-runtime',
+                expiration: { maxEntries: 4 },
+                cacheableResponse: { statuses: [200] },
               },
             },
           ],
@@ -120,8 +105,7 @@ export default defineConfig(() => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      // Set DISABLE_HMR=true to turn off HMR and file watching (useful while an agent edits files).
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},

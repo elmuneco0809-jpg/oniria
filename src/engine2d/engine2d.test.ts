@@ -129,7 +129,7 @@ describe('ONIRIA v0.5.0 — Deterministic Timeline, Artistic Demo & Single-Speak
 });
 
 describe('ONIRIA v0.5.0 — Dream to Cartoon Sanitizer & v0.5 Backup Compatibility', () => {
-  it('sanitizes untrusted Gemini director output via strict allowlists and flags missing assets', () => {
+  it('sanitizes untrusted director output (imported JSON) via strict allowlists and flags missing assets', () => {
     const cast = createSignatureCharacters();
     const sanitized = validateAndSanitizeCartoonProduction(
       {

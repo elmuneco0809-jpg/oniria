@@ -141,7 +141,7 @@ function normalizeObjectKind(rawKind: unknown): EditableObjectKind {
   if (typeof rawKind === 'string') {
     const k = rawKind.trim().toLowerCase() as EditableObjectKind;
     if (ALLOWED_OBJECT_KINDS.includes(k)) return k;
-    // Graceful synonym mapping for Gemini responses
+    // Graceful synonym mapping for imported / locally generated JSON
     if (k.includes('rural') || k.includes('cabana') || k.includes('cottage')) return 'casa_rural';
     if (k.includes('urbana') || k.includes('casa') || k.includes('house')) return 'casa_urbana';
     if (k.includes('corredor') || k.includes('pasillo') || k.includes('hall')) return 'corredor';
@@ -279,7 +279,7 @@ export function sanitizePlacedObject(raw: unknown, idx: number): ExplorerPlacedO
 }
 
 /**
- * Strictly validates and sanitizes a JSON Dream-to-World payload from Gemini or file import
+ * Strictly validates and sanitizes a JSON Dream-to-World payload from ONIRIA Local Intelligence or a user-imported JSON file
  * into an ExplorerSceneState that Three.js can interpret safely without executing arbitrary code.
  */
 export function validateAndSanitizeDreamWorld(

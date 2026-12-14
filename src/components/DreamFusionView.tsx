@@ -53,7 +53,7 @@ export const DreamFusionView: React.FC<DreamFusionViewProps> = ({
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const handleGenerateWithGemini = () => {
+  const handleGenerateLocal = () => {
     if (selectedDreams.length < 2) {
       setErrorMsg('Selecciona al menos 2 sueños para crear una Dream Fusion.');
       return;
@@ -181,7 +181,7 @@ export const DreamFusionView: React.FC<DreamFusionViewProps> = ({
           </div>
 
           <label className="block space-y-1 text-xs">
-            <span className="text-slate-400">Dirección creativa (opcional para Gemini)</span>
+            <span className="text-slate-400">Dirección creativa (opcional)</span>
             <input
               value={creativeDirection}
               onChange={(e) => setCreativeDirection(e.target.value)}
@@ -194,11 +194,11 @@ export const DreamFusionView: React.FC<DreamFusionViewProps> = ({
             <button
               type="button"
               disabled={selectedDreams.length < 2 || loadingAI || !isOnline}
-              onClick={handleGenerateWithGemini}
+              onClick={handleGenerateLocal}
               className="min-h-[44px] px-4 py-2 rounded-xl border border-violet-400/50 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-45 text-xs font-medium text-violet-100 flex items-center gap-2"
             >
               {loadingAI ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              Tejer fusión con Gemini
+              Tejer fusión (local)
             </button>
             <button
               type="button"

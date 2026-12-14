@@ -17,9 +17,10 @@ const PROVENANCE_CONFIG: Record<
     colorClass: 'text-emerald-300',
     Icon: CheckCircle2,
   },
+  // Key kept as 'ai_inference' for backward compatibility with v0.5.2 data.
   ai_inference: {
-    label: 'Inferencia o interpretación de la IA',
-    shortLabel: 'Inferencia IA',
+    label: 'Inferencia automática (reglas locales o JSON importado), no confirmada por ti',
+    shortLabel: 'Inferencia automática',
     colorClass: 'text-violet-300',
     Icon: Sparkles,
   },

@@ -118,7 +118,7 @@ export const AlternativeReconstructionView: React.FC<AlternativeReconstructionVi
         );
         setNotice('Reconstrucción ficticia generada. El sueño original no ha sido modificado.');
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'No se pudo reescribir con Gemini.');
+        setError(err instanceof Error ? err.message : 'No se pudo crear la reconstrucción alternativa.');
       } finally {
         setAiLoading(false);
       }
@@ -446,7 +446,7 @@ export const AlternativeReconstructionView: React.FC<AlternativeReconstructionVi
                 {/* AI Assisted Rewrite */}
                 <div className="rounded-xl border border-amber-500/25 bg-[#06070d] p-4 space-y-2.5">
                   <label htmlFor="rec-instr" className="block text-xs font-medium text-amber-200">
-                    Dirección de transformación (opcional con Gemini)
+                    Dirección de transformación (opcional)
                   </label>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <input
@@ -463,7 +463,7 @@ export const AlternativeReconstructionView: React.FC<AlternativeReconstructionVi
                       className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-40 whitespace-nowrap"
                     >
                       <Sparkles className="h-4 w-4" aria-hidden="true" />
-                      {aiLoading ? 'Transformando…' : 'Reescribir con IA'}
+                      {aiLoading ? 'Transformando…' : 'Crear versión alternativa (local)'}
                     </button>
                   </div>
                 </div>

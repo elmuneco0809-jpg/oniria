@@ -574,7 +574,7 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
               {(
                 [
                   { id: 'quick_record', label: 'Solo archivo local' },
-                  { id: 'smart_processing', label: 'Procesamiento IA' },
+                  { id: 'smart_processing', label: 'Procesamiento local' },
                   { id: 'full_production', label: 'Procesar + 2D' },
                 ] as Array<{ id: AutomationTier; label: string }>
               ).map((tier) => (

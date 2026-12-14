@@ -11,7 +11,7 @@ import {
 } from './dreamWorldValidator';
 import type { ExplorerSceneState } from '../types/oniria';
 
-test('validateAndSanitizeDreamWorld accepts Gemini JSON, clamps coordinates, and preserves recalled vs completed origin', () => {
+test('validateAndSanitizeDreamWorld accepts imported JSON, clamps coordinates, and preserves recalled vs completed origin', () => {
   const raw = {
     sceneName: 'Casa junto al río dormido',
     biome: 'lago_esmeralda',
