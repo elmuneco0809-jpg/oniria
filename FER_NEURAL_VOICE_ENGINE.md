@@ -81,7 +81,7 @@ Medido en este entorno de desarrollo (CPU de servidor, onnxruntime-web WASM de u
 | ELENA (claude high) | 1,5 s | 0,24 |
 | VALENTINA (daniela high) | 1,7 s | 2,1 (≈ 8 veces más lenta) |
 
-En Chromium sin conexión (prueba E2E) MATEO dio RTF 0,24–0,25. **No se midió en un iPhone 11 físico**: un A13 será más lento que esta CPU; por eso la generación es por frases, el Narrador prepara el capítulo siguiente mientras suena el actual, y VALENTINA se marca como experimental en iPhone.
+En Chromium (prueba E2E) MATEO dio RTF 0,23 en línea y 0,24–0,35 sin conexión según la corrida. **No se midió en un iPhone 11 físico**: un A13 será más lento que esta CPU; por eso la generación es por frases, el Narrador prepara el capítulo siguiente mientras suena el actual, y VALENTINA se marca como experimental en iPhone.
 
 ## 6. Integración
 

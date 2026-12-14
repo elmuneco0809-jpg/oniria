@@ -38,7 +38,7 @@ ONIRIA v0.5.3 funciona **sin internet** una vez cargada por primera vez e instal
 5. Comprueba que IndexedDB y la voz instalada persisten tras recargar.
 6. Falla si aparece cualquier solicitud a un origen distinto del de la app.
 
-Resultado de la última ejecución: síntesis sin conexión correcta (RTF ≈ 0,24), Narrador y 2D listos, persistencia correcta y **0 solicitudes externas** de 126 registradas. Los únicos fallos registrados fueron `/voices/index.json` estando sin conexión (esperado y manejado) y un blob cancelado.
+Resultado de la última ejecución: síntesis en línea (RTF 0,23) y sin conexión tras recargar (RTF 0,35), Narrador y 2D listos, persistencia correcta y **0 solicitudes externas** de 124 registradas. Los únicos fallos registrados fueron `/voices/index.json` estando sin conexión (esperado y manejado) y un blob cancelado.
 
 ```bash
 npx vite build

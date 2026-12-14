@@ -23,7 +23,7 @@
 
 ### Verificado
 - **104/104 pruebas** (`npm test`), `tsc --noEmit` y `vite build` sin errores.
-- E2E en Chromium (servidor de producción): instalación de voz, síntesis en línea y **sin conexión tras recargar** (RTF ≈ 0,24), Narrador y 2D sin conexión, persistencia de IndexedDB y **0 solicitudes externas** de 126 registradas.
+- E2E en Chromium (servidor de producción): instalación de voz, síntesis en línea y **sin conexión tras recargar** (RTF 0,23–0,35), Narrador y 2D sin conexión, persistencia de IndexedDB y **0 solicitudes externas** de 124 registradas.
 - **No verificado**: iPhone 11 físico.
 
 ---
