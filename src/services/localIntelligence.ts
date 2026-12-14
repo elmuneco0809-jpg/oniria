@@ -285,6 +285,26 @@ export const localIntelligence = {
 
 // ------------------------------------------------------------------ manual JSON imports
 
+/**
+ * A ready-to-edit JSON in the exact shape `importPreparedJson('dream_processing', …)` accepts,
+ * pre-filled with the local analysis of the given narrative. Generated on the device.
+ */
+export function dreamProcessingTemplate(originalNarrative: string): string {
+  const local = processDreamLocally({ originalNarrative: originalNarrative || 'Escribe aquí tu relato.' });
+  const { protocolVersion: _v, disclaimer: _d, ...editable } = local;
+  void _v;
+  void _d;
+  return JSON.stringify(
+    {
+      _instrucciones:
+        'Edita los campos y vuelve a importar este archivo en ONIRIA con el MISMO relato. Las categorías, emociones y orígenes se validan contra listas cerradas; lo que no coincida se descarta.',
+      ...editable,
+    },
+    null,
+    2
+  );
+}
+
 export type PreparedJsonKind = 'dream_processing' | 'world_3d' | 'experience_3d' | 'cartoon_2d';
 
 /**

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/dreamLogic.test.ts src/utils/experienceLogic.test.ts src/utils/dreamIntelligence.test.ts src/engine3d/worldMath.test.ts src/engine3d/dreamWorldValidator.test.ts src/engine3d/livingDreamEngine.test.ts src/engine2d/engine2d.test.ts src/engineVoice/engineVoice.test.ts src/localIntelligence/localIntelligence.test.ts",
+    "test": "tsx --test src/utils/dreamLogic.test.ts src/utils/experienceLogic.test.ts src/utils/dreamIntelligence.test.ts src/engine3d/worldMath.test.ts src/engine3d/dreamWorldValidator.test.ts src/engine3d/livingDreamEngine.test.ts src/engine2d/engine2d.test.ts src/engineVoice/engineVoice.test.ts src/utils/voiceCatalog.test.ts src/localIntelligence/localIntelligence.test.ts",
     "voices:build": "tsx tools/build-fervoice-pack.mts"
   },
   "dependencies": {

@@ -25,6 +25,7 @@ import {
   extractDialogues,
   extractProperNames,
   fold,
+  isKnownPlaceName,
   organizeParagraphs,
   sharedTokens,
   splitSentences,
@@ -48,14 +49,27 @@ function unique<T>(arr: T[]): T[] {
   return Array.from(new Set(arr));
 }
 
-function titleFromText(text: string): string {
+const TITLE_TRAILING_STOPWORDS = new Set(
+  'en de del la el los las y e o u con a al por para que un una unos unas mi mis tu su sus muy como cuando pero sin sobre entre hasta desde hacia se me le lo'.split(' ')
+);
+
+/** Words that, after «en/hacia/desde», usually introduce a place name. */
+function placePrepositionRe(name: string): RegExp {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp(`(?:^|[\\s,(])(?:en|hacia|desde|rumbo\\s+a|pueblo\\s+de|ciudad\\s+de|estado\\s+de)\\s+${escaped}(?![\\p{L}])`, 'iu');
+}
+
+export function titleFromText(text: string): string {
   const first = splitSentences(text)[0] ?? text;
   const cleaned = first
-    .replace(/^(anoche|hoy|ayer)?\s*(so[ñn][eé]|tuve un sue[ñn]o( en el)?)\s*(que|con)?\s*/i, '')
-    .replace(/[.!?¿¡]+/g, '')
+    .replace(/^(anoche|hoy|ayer)?\s*,?\s*(so[ñn][eé]|tuve un sue[ñn]o( en el)?)\s*(que|con)?\s*/i, '')
+    .replace(/[.!?¿¡«»"“”—–]+/g, '')
+    .replace(/,.*$/, '')
     .trim();
-  const words = cleaned.split(/\s+/).slice(0, 8).join(' ');
-  return words ? words[0].toUpperCase() + words.slice(1) : 'Sueño sin título';
+  const words = cleaned.split(/\s+/).filter(Boolean).slice(0, 8);
+  while (words.length > 1 && TITLE_TRAILING_STOPWORDS.has(words[words.length - 1].toLowerCase())) words.pop();
+  const title = words.join(' ');
+  return title ? title[0].toUpperCase() + title.slice(1) : 'Sueño sin título';
 }
 
 function sentenceMentions(sentences: string[], re: RegExp): string[] {
@@ -91,9 +105,16 @@ export function analyzeDreamLocally(input: LocalProcessInput): {
   }
 
   const characters: string[] = [];
+  const namedPlaces: Array<{ name: string; known: boolean }> = [];
   for (const name of extractProperNames(corrected)) {
-    characters.push(name);
     const isKnown = memories.some((m) => fold(m.name) === fold(name));
+    const knownPlace = isKnownPlaceName(name);
+    const placeByContext = placePrepositionRe(name).test(corrected);
+    if (knownPlace || placeByContext) {
+      namedPlaces.push({ name, known: knownPlace });
+      continue;
+    }
+    characters.push(name);
     if (!isKnown) {
       pushEntity(name, 'personas', 'Nombre mencionado en el relato. Confirma si es una persona, un lugar u otra cosa.', 'ambiguo', true);
     }
@@ -118,6 +139,23 @@ export function analyzeDreamLocally(input: LocalProcessInput): {
     if (p.re.test(folded)) {
       locations.push(p.name);
       pushEntity(p.name.charAt(0).toUpperCase() + p.name.slice(1), p.category, 'Lugar mencionado en el relato.');
+    }
+  }
+
+  for (const place of namedPlaces) {
+    locations.push(place.name);
+    const isKnown = memories.some((m) => fold(m.name) === fold(place.name));
+    if (isKnown) continue;
+    if (place.known) {
+      pushEntity(place.name, 'ciudades', 'Lugar mencionado por su nombre en el relato.', 'desconocido');
+    } else {
+      pushEntity(
+        place.name,
+        'ciudades',
+        'Parece un lugar (aparece después de «en», «hacia» o «desde»). Confirma si es un lugar, una persona u otra cosa.',
+        'ambiguo',
+        true
+      );
     }
   }
 

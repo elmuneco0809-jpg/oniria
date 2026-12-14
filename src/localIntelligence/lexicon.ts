@@ -182,6 +182,7 @@ export const FALSE_AWAKENING_RE =
 /** Words frequently written without their accent in quick dream notes (safe, unambiguous fixes). */
 export const ACCENT_FIXES: Record<string, string> = {
   sone: 'soñé',
+  'soñe': 'soñé',
   sonaba: 'soñaba',
   sueno: 'sueño',
   suenos: 'sueños',
@@ -240,6 +241,52 @@ export const ACCENT_FIXES: Record<string, string> = {
   asi: 'así',
   tio: 'tío',
   tia: 'tía',
+};
+
+/**
+ * Well-known place names whose accents are routinely dropped when typing on a phone.
+ * Keys are folded (lowercase, no accents). Used both for accent correction and to classify
+ * a capitalized name as a place instead of a person.
+ */
+export const KNOWN_PLACE_NAMES: Record<string, string> = {
+  patzcuaro: 'Pátzcuaro',
+  michoacan: 'Michoacán',
+  morelia: 'Morelia',
+  uruapan: 'Uruapan',
+  zitacuaro: 'Zitácuaro',
+  janitzio: 'Janitzio',
+  tzintzuntzan: 'Tzintzuntzan',
+  zamora: 'Zamora',
+  mexico: 'México',
+  queretaro: 'Querétaro',
+  guanajuato: 'Guanajuato',
+  jalisco: 'Jalisco',
+  guadalajara: 'Guadalajara',
+  monterrey: 'Monterrey',
+  oaxaca: 'Oaxaca',
+  cancun: 'Cancún',
+  mazatlan: 'Mazatlán',
+  acapulco: 'Acapulco',
+  tijuana: 'Tijuana',
+  puebla: 'Puebla',
+  veracruz: 'Veracruz',
+  yucatan: 'Yucatán',
+  merida: 'Mérida',
+  bogota: 'Bogotá',
+  medellin: 'Medellín',
+  cali: 'Cali',
+  cartagena: 'Cartagena',
+  argentina: 'Argentina',
+  cordoba: 'Córdoba',
+  rosario: 'Rosario',
+  peru: 'Perú',
+  panama: 'Panamá',
+  espana: 'España',
+  madrid: 'Madrid',
+  paris: 'París',
+  londres: 'Londres',
+  japon: 'Japón',
+  tokio: 'Tokio',
 };
 
 /** Common chat abbreviations expanded only in the corrected version (original is untouched). */

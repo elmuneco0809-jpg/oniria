@@ -14,6 +14,7 @@ import {
   Sparkles,
   Square,
   X,
+  FileJson,
 } from 'lucide-react';
 import type {
   AutomationTier,
@@ -25,7 +26,7 @@ import type {
   ReferenceImage,
   DreamVoiceNote,
 } from '../types/oniria';
-import { localIntelligence } from '../services/localIntelligence';
+import { dreamProcessingTemplate, importPreparedJson, localIntelligence } from '../services/localIntelligence';
 import { generateId } from '../utils/dreamLogic';
 import { compressImageFile } from '../utils/imageCompression';
 import {
@@ -94,6 +95,9 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const jsonInputRef = useRef<HTMLInputElement>(null);
+  /** Optional analysis JSON the user prepared on their own (ONIRIA never sends the dream anywhere). */
+  const [preparedJson, setPreparedJson] = useState<{ name: string; text: string } | null>(null);
 
   useEffect(() => {
     return () => {
@@ -450,10 +454,17 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
       const controller = new AbortController();
       abortRef.current = controller;
       setStage('analyzing');
-      setStageNote('Procesando en tu dispositivo con ONIRIA Local Intelligence (reglas, sin servicios externos)…');
+      setStageNote(
+        preparedJson
+          ? `Validando el JSON preparado «${preparedJson.name}» con las reglas del protocolo…`
+          : 'Procesando en tu dispositivo con ONIRIA Local Intelligence (reglas, sin servicios externos)…'
+      );
 
       try {
-        const res = await localIntelligence.processDream(
+        const imported = preparedJson
+          ? importPreparedJson('dream_processing', preparedJson.text, { originalNarrative: workingDream.originalNarrative })
+          : null;
+        const res = imported?.kind === 'dream_processing' ? { result: imported.result } : await localIntelligence.processDream(
           {
             originalNarrative: workingDream.originalNarrative,
             explicitEntryLevel: explicitLevel === 'auto' ? undefined : explicitLevel,
@@ -663,8 +674,13 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
         setRawText('');
         setImages([]);
         setVoiceNotes([]);
+        setPreparedJson(null);
         setStage('done');
-        setStageNote(`«${enrichedDream.title}» procesado y archivado con éxito.`);
+        setStageNote(
+          imported
+            ? `«${enrichedDream.title}» archivado con el análisis importado (validado; revisa las entidades pendientes).`
+            : `«${enrichedDream.title}» procesado y archivado con éxito.`
+        );
         onDreamSaved(enrichedDream);
 
         if (tier === 'full_production' && onTriggerFullProduction) {
@@ -916,8 +932,80 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
             className="hidden"
             onChange={handlePhotoUpload}
           />
+
+          <button
+            type="button"
+            onClick={() => jsonInputRef.current?.click()}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800/80 text-xs text-slate-300 flex items-center gap-1.5"
+            title="Importa un análisis en JSON que hayas preparado por tu cuenta. ONIRIA no envía tu sueño a ningún lado: solo valida el archivo."
+          >
+            <FileJson className="w-3.5 h-3.5 text-sky-300" />
+            {preparedJson ? 'Cambiar JSON' : 'Importar JSON'}
+          </button>
+          <input
+            ref={jsonInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              if (file.size > 2 * 1024 * 1024) {
+                setErrorMsg('El JSON supera 2 MB.');
+                return;
+              }
+              void file.text().then((text) => {
+                try {
+                  JSON.parse(text);
+                } catch {
+                  setErrorMsg('El archivo no contiene JSON válido.');
+                  return;
+                }
+                setErrorMsg(null);
+                setPreparedJson({ name: file.name, text });
+                if (tier === 'quick_record') setTier('smart_processing');
+              });
+            }}
+          />
+          {rawText.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const blob = new Blob([dreamProcessingTemplate(rawText)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'oniria-analisis-plantilla.json';
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}
+              className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-800 bg-slate-950/40 hover:bg-slate-800/80 text-[11px] text-slate-400"
+              title="Descarga el análisis local de este relato en el formato que ONIRIA puede importar, para que lo completes por tu cuenta"
+            >
+              Plantilla JSON
+            </button>
+          )}
         </div>
       </div>
+
+      {preparedJson && (
+        <div className="rounded-xl border border-sky-500/25 bg-sky-950/20 p-2.5 text-[11px] text-sky-100/90 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Análisis preparado: <strong>{preparedJson.name}</strong>. Se validará con las reglas del protocolo al guardar; tu relato
+            original no cambia. Usa el mismo relato con el que preparaste el JSON.
+          </span>
+          <span className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPreparedJson(null)}
+              className="min-h-[32px] px-2 rounded-lg text-rose-300 hover:bg-rose-500/10"
+            >
+              Quitar
+            </button>
+          </span>
+        </div>
+      )}
 
       {/* Attached image previews */}
       {voiceNotes.length > 0 && (

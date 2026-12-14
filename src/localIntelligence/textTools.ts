@@ -5,7 +5,7 @@
  * punctuation, chat abbreviations and a curated list of unambiguous missing accents.
  * It never rewrites meaning. The original narrative is always preserved separately.
  */
-import { ABBREVIATION_FIXES, ACCENT_FIXES } from './lexicon';
+import { ABBREVIATION_FIXES, ACCENT_FIXES, KNOWN_PLACE_NAMES } from './lexicon';
 
 export function fold(text: string): string {
   return text
@@ -22,6 +22,19 @@ export function splitSentences(text: string): string[] {
   return (text.replace(/\s+/g, ' ').match(/[^.!?…]+(?:[.!?…]+|$)/g) ?? [])
     .map((s) => s.trim())
     .filter((s) => /[\p{L}\d]/u.test(s));
+}
+
+/** Matches whole words, including words that start or end with accented letters (\b is ASCII-only in JS). */
+const WORD_RE = /(?<![\p{L}\p{M}])[\p{L}\p{M}]+(?![\p{L}\p{M}])/gu;
+
+/** Lowercase-insensitive key without diacritics (ñ → n), as used by KNOWN_PLACE_NAMES. */
+function placeKey(word: string): string {
+  return word.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/** True when the name is a well-known place (city, state, country) rather than a person. */
+export function isKnownPlaceName(name: string): boolean {
+  return Boolean(KNOWN_PLACE_NAMES[placeKey(name.trim())]);
 }
 
 function preserveCase(original: string, replacement: string): string {
@@ -54,7 +67,7 @@ export function correctSpanishText(input: string): CorrectionReport {
   if (beforeSpacing !== text) changes.push({ from: '·', to: '·', reason: 'Espacios y signos de puntuación' });
 
   // Chat abbreviations and safe accents (word by word, case-preserving)
-  text = text.replace(/\b[\p{L}]+\b/gu, (word) => {
+  text = text.replace(WORD_RE, (word) => {
     const lower = word.toLowerCase();
     const abbr = ABBREVIATION_FIXES[lower];
     if (abbr && word.length <= 3) {
@@ -66,6 +79,11 @@ export function correctSpanishText(input: string): CorrectionReport {
       changes.push({ from: word, to: preserveCase(word, acc), reason: 'Acento faltante' });
       return preserveCase(word, acc);
     }
+    const place = KNOWN_PLACE_NAMES[placeKey(word)];
+    if (place && place !== word) {
+      changes.push({ from: word, to: place, reason: 'Nombre de lugar' });
+      return place;
+    }
     return word;
   });
 
@@ -74,8 +92,42 @@ export function correctSpanishText(input: string): CorrectionReport {
     [/\b(mi|tu|su) mama\b/gi, '$1 mamá'],
     [/\b(mi|tu|su) papa\b/gi, '$1 papá'],
     [/\bmas (grande|pequeñ[oa]|rápido|lento|alto|bajo|tarde|temprano)\b/gi, 'más $1'],
-    [/\bse rio\b/gi, 'se rio'],
   ];
+  // Interrogative words right after an opening question mark always carry an accent.
+  const INTERROGATIVES: Record<string, string> = {
+    donde: 'dónde', adonde: 'adónde', que: 'qué', como: 'cómo', cuando: 'cuándo', quien: 'quién', quienes: 'quiénes',
+    cual: 'cuál', cuales: 'cuáles', cuanto: 'cuánto', cuanta: 'cuánta', cuantos: 'cuántos', cuantas: 'cuántas',
+  };
+  text = text.replace(/¿(\s*)(?:(por|a|de|en|con|para|hacia|desde)\s+)?([\p{L}]+)(?![\p{L}])/giu, (m, sp, prep, word) => {
+    const fixed = INTERROGATIVES[word.toLowerCase()];
+    if (!fixed) return m;
+    const out = `¿${sp}${prep ? `${prep} ` : ''}${preserveCase(word, fixed)}`;
+    if (out !== m) changes.push({ from: m, to: out, reason: 'Acento en pregunta' });
+    return out;
+  });
+  // Speech verb right after a dialogue dash is a third-person past: «—Ven —pregunto mi mamá» → «preguntó».
+  const INCISO_VERBS: Record<string, string> = {
+    pregunto: 'preguntó', grito: 'gritó', contesto: 'contestó', respondio: 'respondió', susurro: 'susurró',
+    murmuro: 'murmuró', exclamo: 'exclamó', insistio: 'insistió', anadio: 'añadió', añadio: 'añadió', repitio: 'repitió',
+  };
+  text = text.replace(/([—–]\s*|(?:^|\s)-\s*)(?:(me|le|nos|les|te)\s+)?([\p{L}]+)(?![\p{L}])/gimu, (m, dash, pron, verb, offset: number) => {
+    const fixed = INCISO_VERBS[verb.toLowerCase()];
+    if (!fixed || /^\s+yo(?![\p{L}])/iu.test(text.slice(offset + m.length))) return m;
+    changes.push({ from: verb, to: fixed, reason: 'Acento en verbo de diálogo' });
+    return `${dash}${pron ? `${pron} ` : ''}${fixed}`;
+  });
+  // "tu" closing a clause is the pronoun: «¿Quién eres tu?» → «tú».
+  text = text.replace(/(?<![\p{L}])(tu|Tu)(?=\s*[?!.,;])/gu, (m) => {
+    const out = m === 'Tu' ? 'Tú' : 'tú';
+    changes.push({ from: m, to: out, reason: 'Acento según contexto' });
+    return out;
+  });
+  // "¿Dónde estas?" → "estás": the verb right after an interrogative.
+  text = text.replace(/(¿\s*(?:Dónde|dónde|Cómo|cómo|Qué|qué|Quién|quién|Cuándo|cuándo)\s+)(esta|estas|estan)(?![\p{L}])/gu, (m, pre, verb) => {
+    const fixed = ({ esta: 'está', estas: 'estás', estan: 'están' } as Record<string, string>)[verb];
+    changes.push({ from: verb, to: fixed, reason: 'Acento según contexto' });
+    return pre + fixed;
+  });
   for (const [re, rep] of phraseFixes) {
     text = text.replace(re, (m, ...args) => {
       const out = m.replace(re, rep);
@@ -134,6 +186,93 @@ export interface ExtractedDialogue {
   text: string;
 }
 
+const SPEECH_VERBS =
+  'dijo|dec[ií]a|grit[oó]|gritaba|pregunt[oó]|preguntaba|susurr[oó]|susurraba|contest[oó]|respondi[oó]|murmur[oó]|exclam[oó]|insisti[oó]|a[ñn]adi[oó]|repiti[oó]|llam[oó]|llor[oó]|ri[oó]|dije|grit[eé]|pregunt[eé]|respond[ií]|contest[eé]|susurr[eé]|murmur[eé]';
+const FIRST_PERSON_VERB = /^(dije|grit[eé]|pregunt[eé]|respond[ií]|contest[eé]|susurr[eé]|murmur[eé])$/i;
+const VERB_FIRST_INCISO = new RegExp(`^(?:me|le|nos|les|te)?\\s*(${SPEECH_VERBS})(?![\\p{L}])\\s*([^,.;:!?—–]*)`, 'iu');
+const SPEAKER_FIRST_INCISO = new RegExp(`^([^,.;:!?—–]{2,40}?)\\s+(?:me|le|nos|les|te)?\\s*(${SPEECH_VERBS})(?![\\p{L}])`, 'iu');
+
+function speakerFromInciso(inciso: string): string | null {
+  const t = inciso.trim();
+  const vf = t.match(VERB_FIRST_INCISO);
+  if (vf) {
+    if (FIRST_PERSON_VERB.test(vf[1])) return 'Yo';
+    const who = vf[2]
+      .split(/\s+(?:y|mientras|con|sin|desde|antes|después|al|muy|en voz)\s+/i)[0]
+      .trim()
+      .split(/\s+/)
+      .slice(0, 4)
+      .join(' ');
+    return who || null;
+  }
+  const sf = t.match(SPEAKER_FIRST_INCISO);
+  if (sf && /^[\p{Ll}]/u.test(t)) return sf[1].trim();
+  return null;
+}
+
+/**
+ * Spanish dash dialogue: «—¿Dónde estás? —preguntó mi mamá—. Ven.» Handles dialogue that opens at
+ * the start of a line or after a finished sentence, incisos with the speaker, and closing dashes.
+ */
+function extractDashDialogues(text: string): ExtractedDialogue[] {
+  const out: ExtractedDialogue[] = [];
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine
+      .replace(/^\s*[-–]\s*/, '—')
+      .replace(/([.!?…:"»]\s*)[-–](?=\s*[¿¡\p{L}])/gu, '$1—')
+      .replace(/(\s)[-–](?=[¿¡\p{L}])/gu, '$1—')
+      .replace(/([\p{L}.!?,])[-–](?=\s)/gu, '$1—')
+      .replace(/–/g, '—');
+    if (!line.includes('—')) continue;
+    const parts = line.split('—');
+    const lead = parts[0].trim();
+    // The first dash must open a dialogue: line start, or right after a finished sentence or colon.
+    if (lead && !/[.!?…:"»]$/.test(lead)) continue;
+    let expectSpeech = true;
+    let turn: ExtractedDialogue[] = [];
+    let turnSpeaker = '';
+    const closeTurn = () => {
+      out.push(...turn);
+      turn = [];
+      turnSpeaker = '';
+    };
+    for (let i = 1; i < parts.length; i++) {
+      const leadPunct = parts[i].trim().match(/^[.,;]/)?.[0] ?? '';
+      const trimmed = parts[i].trim().replace(/^[.,;]\s*/, '');
+      if (!trimmed) continue;
+      if (expectSpeech) {
+        const last = turn[turn.length - 1];
+        if (last) {
+          // A chunk right after a closing dash continues the same speaker's line: «—Hola —dijo Ana—. ¿Vienes?»
+          const glue = leadPunct && !/[.!?…,;]$/.test(last.text) ? leadPunct : '';
+          last.text = `${last.text}${glue} ${trimmed}`;
+        } else {
+          turn.push({ speaker: turnSpeaker, text: trimmed });
+        }
+        expectSpeech = false;
+        continue;
+      }
+      // After a speech chunk: lowercase start = inciso (narration naming the speaker); otherwise a new turn.
+      if (/^[\p{Ll}]/u.test(trimmed)) {
+        const who = speakerFromInciso(trimmed);
+        if (who) {
+          turnSpeaker = who;
+          for (const d of turn) if (!d.speaker) d.speaker = who;
+        }
+        // If the inciso finishes a sentence and narration follows, the next dash opens a new turn.
+        if (/[.!?…]\s*\S/.test(trimmed)) closeTurn();
+        expectSpeech = true;
+        continue;
+      }
+      closeTurn();
+      turn.push({ speaker: '', text: trimmed });
+      expectSpeech = false;
+    }
+    closeTurn();
+  }
+  return out;
+}
+
 /** Finds dialogues written with quotes, dashes or reported speech ("me dijo: ..."). */
 export function extractDialogues(text: string): ExtractedDialogue[] {
   const out: ExtractedDialogue[] = [];
@@ -152,11 +291,8 @@ export function extractDialogues(text: string): ExtractedDialogue[] {
   // Any remaining quoted speech
   const quoted = /[«"“]([^»"”]{2,300})[»"”]/g;
   while ((m = quoted.exec(text))) push('Voz en el sueño', m[1]);
-  // Dash dialogue lines
-  for (const line of text.split('\n')) {
-    const d = line.match(/^\s*[—–-]\s*(.+)$/);
-    if (d) push('Voz en el sueño', d[1]);
-  }
+  // Dash dialogue (line-initial or inline after a finished sentence)
+  for (const d of extractDashDialogues(text)) push(d.speaker, d.text);
   return out.slice(0, 24);
 }
 

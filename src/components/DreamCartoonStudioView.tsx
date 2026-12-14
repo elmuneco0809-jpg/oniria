@@ -46,7 +46,7 @@ import {
   evaluateCartoonAtTime,
 } from '../engine2d/timelineEngine';
 import { CartoonVoiceController, retimeEventsForAudio } from '../engine2d/voiceAdapter';
-import { localIntelligence } from '../services/localIntelligence';
+import { importPreparedJson, localIntelligence } from '../services/localIntelligence';
 import { useImmersiveFullscreen } from '../hooks/useImmersiveFullscreen';
 import { CartoonCharacterEditor } from './CartoonCharacterEditor';
 
@@ -537,6 +537,36 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
     });
   };
 
+  /** Imports a 2D production JSON the user prepared on their own; it is validated with the same strict allowlists. */
+  const handleImportPreparedCartoon = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const dream = dreams.find((d) => d.id === selectedDreamId);
+    setStudioError(null);
+    setStudioNotice(null);
+    void file
+      .text()
+      .then(async (text) => {
+        const res = importPreparedJson('cartoon_2d', text, {
+          dreamId: dream?.id,
+          dreamTitle: dream?.title ?? file.name.replace(/\.json$/i, ''),
+          characters: allCharacters,
+        });
+        if (res.kind !== 'cartoon_2d') return;
+        await onSaveCartoonProduction(res.production);
+        setActiveProduction(res.production);
+        setStudioMode('production');
+        seekTo(0);
+        setStudioNotice(
+          `Producción «${res.production.title}» importada desde JSON y validada (personajes, animaciones y cámaras fuera de lista se descartaron).`
+        );
+      })
+      .catch((err: unknown) => {
+        setStudioError(err instanceof Error ? err.message : 'No se pudo importar el JSON 2D.');
+      });
+  };
+
   const handleAdapt3DSceneToCartoon = async (scene: ExplorerSceneState) => {
     const adapted = adaptLivingDreamToCartoon(scene, allCharacters, memories);
     await onSaveCartoonProduction(adapted);
@@ -980,6 +1010,18 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
                           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                           {directingLoading ? 'Dirigiendo animación 2D…' : 'Dirigir sueño en 2D'}
                         </button>
+                        <label
+                          className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/60 px-3 text-xs text-slate-200 hover:bg-slate-800/80"
+                          title="Importa una producción 2D en JSON que hayas preparado por tu cuenta. ONIRIA no envía nada: solo valida el archivo."
+                        >
+                          Importar JSON preparado
+                          <input
+                            type="file"
+                            accept=".json,application/json"
+                            className="hidden"
+                            onChange={handleImportPreparedCartoon}
+                          />
+                        </label>
                       </>
                     )}
                   </div>
