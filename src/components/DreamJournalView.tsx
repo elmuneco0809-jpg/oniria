@@ -991,7 +991,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
                 ) : (
                   <Sparkles className="w-3.5 h-3.5" />
                 )}
-                IA
+                Ideas
               </button>
             </div>
 
