@@ -273,3 +273,18 @@ describe('FER Neural Voice — inferencia neuronal real', { skip: !fs.existsSync
     assert.equal(r.provenance, 'neural_inference');
   });
 });
+
+describe('FER audio cache bounds', () => {
+  it('evicts the oldest clips first until the cache fits', async () => {
+    const { selectAudioEvictions } = await import('./cache/voiceStore.ts');
+    const mb = 1024 * 1024;
+    const entries = [
+      { key: 'c', createdAt: '2026-12-03T00:00:00Z', bytes: 50 * mb },
+      { key: 'a', createdAt: '2026-12-01T00:00:00Z', bytes: 50 * mb },
+      { key: 'b', createdAt: '2026-12-02T00:00:00Z', bytes: 50 * mb },
+    ];
+    assert.deepEqual(selectAudioEvictions(entries, 200 * mb), []);
+    assert.deepEqual(selectAudioEvictions(entries, 120 * mb), ['a']);
+    assert.deepEqual(selectAudioEvictions(entries, 60 * mb), ['a', 'b']);
+  });
+});

@@ -85,6 +85,58 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
   );
 }
 
+/**
+ * Upper bound for the generated-audio cache (≈45 min of 22 kHz mono speech). Voice packs are
+ * not counted: they are only removed when the user uninstalls them.
+ */
+export const AUDIO_CACHE_MAX_BYTES = 120 * 1024 * 1024;
+
+/** Pure: which cached clips to delete (oldest first) to fit under `maxBytes`. */
+export function selectAudioEvictions(
+  entries: Array<{ key: string; createdAt: string; bytes: number }>,
+  maxBytes: number
+): string[] {
+  let total = entries.reduce((n, e) => n + (Number.isFinite(e.bytes) ? e.bytes : 0), 0);
+  if (total <= maxBytes) return [];
+  const out: string[] = [];
+  for (const e of [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    if (total <= maxBytes) break;
+    out.push(e.key);
+    total -= Number.isFinite(e.bytes) ? e.bytes : 0;
+  }
+  return out;
+}
+
+/** Deletes the oldest cached clips until the audio cache fits the limit. Returns deleted count. */
+async function pruneAudio(maxBytes = AUDIO_CACHE_MAX_BYTES): Promise<number> {
+  const db = await openVoiceDb();
+  const meta = await new Promise<Array<{ key: string; createdAt: string; bytes: number }>>((resolve, reject) => {
+    const rows: Array<{ key: string; createdAt: string; bytes: number }> = [];
+    const req = db.transaction('audio', 'readonly').objectStore('audio').openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) {
+        resolve(rows);
+        return;
+      }
+      const v = cursor.value as CachedAudio;
+      rows.push({ key: v.key, createdAt: v.createdAt, bytes: v.bytes });
+      cursor.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+  const victims = selectAudioEvictions(meta, maxBytes);
+  if (!victims.length) return 0;
+  await new Promise<void>((resolve, reject) => {
+    const t = db.transaction('audio', 'readwrite');
+    const store = t.objectStore('audio');
+    for (const key of victims) store.delete(key);
+    t.oncomplete = () => resolve();
+    t.onerror = () => reject(t.error);
+  });
+  return victims.length;
+}
+
 export const voiceStore = {
   getPack: (id: string) => tx<StoredPack | undefined>('packs', 'readonly', (s) => s.get(id)),
   listPacks: () => tx<StoredPack[]>('packs', 'readonly', (s) => s.getAll()),
@@ -96,6 +148,7 @@ export const voiceStore = {
   listAudio: () => tx<CachedAudio[]>('audio', 'readonly', (s) => s.getAll()),
   deleteAudio: (key: string) => tx<undefined>('audio', 'readwrite', (s) => s.delete(key)),
   clearAudio: () => tx<undefined>('audio', 'readwrite', (s) => s.clear()),
+  pruneAudio,
 
   getProfile: <T>(id: string) => tx<T | undefined>('profiles', 'readonly', (s) => s.get(id)),
   listProfiles: <T>() => tx<T[]>('profiles', 'readonly', (s) => s.getAll()),

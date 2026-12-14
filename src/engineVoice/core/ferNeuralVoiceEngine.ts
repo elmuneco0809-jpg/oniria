@@ -360,7 +360,10 @@ export class FerNeuralVoiceEngine {
         post: r.post,
         bytes: wavBytes.length,
       };
-      voiceStore.putAudio(entry).catch(() => undefined);
+      voiceStore
+        .putAudio(entry)
+        .then(() => this.schedulePrune())
+        .catch(() => undefined);
       return {
         wav,
         url: URL.createObjectURL(wav),
@@ -400,6 +403,17 @@ export class FerNeuralVoiceEngine {
       packId,
       cacheKey: c.key,
     };
+  }
+
+  private pruneTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Keeps the audio cache bounded on small devices (oldest clips go first). */
+  private schedulePrune(): void {
+    if (this.pruneTimer) return;
+    this.pruneTimer = setTimeout(() => {
+      this.pruneTimer = null;
+      void voiceStore.pruneAudio().catch(() => undefined);
+    }, 3000);
   }
 
   async getCachedAudio(key: string): Promise<CachedAudio | undefined> {
