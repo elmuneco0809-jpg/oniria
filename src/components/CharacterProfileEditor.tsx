@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2, PawPrint, ShieldAlert, Sparkles, UserRound, Volume2 } from 'lucide-react';
 import type {
   AccessoryStyleType,
@@ -24,10 +24,23 @@ import {
 } from '../engine3d/animalEngine';
 import { DEFAULT_VOICE_IDENTITY, voiceEngine } from '../utils/voiceEngine';
 import {
-  GEMINI_NEURAL_VOICES,
-  pickDefaultGeminiVoice,
-  type GeminiVoiceName,
+  VOICE_EMOTION_OPTIONS,
+  getFerIdentity,
+  normalizeVoiceProfile,
+  pickDefaultFerIdentity,
 } from '../utils/voiceCatalog';
+import { ferNeuralVoiceEngine } from '../engineVoice/core/ferNeuralVoiceEngine';
+import type { IdentityAvailability } from '../engineVoice/voices/identityCatalog';
+import { getPerformancePreset } from '../engineVoice/prosody/performance';
+import { emotionToStyle } from '../utils/voiceCatalog';
+
+const DIALECT_OPTIONS: Array<{ id: string; language: string; accent: string; label: string }> = [
+  { id: 'es_MX', language: 'es-MX', accent: 'Español mexicano', label: 'Español de México' },
+  { id: 'es_MX_michoacan', language: 'es-MX', accent: 'Michoacán', label: 'Español de Michoacán (normalización)' },
+  { id: 'es_AR', language: 'es-AR', accent: 'Rioplatense', label: 'Español rioplatense' },
+  { id: 'es_CO', language: 'es-CO', accent: 'Colombiano', label: 'Español de Colombia' },
+  { id: 'es_419', language: 'es-419', accent: 'Español neutro', label: 'Español latinoamericano neutro' },
+];
 
 interface CharacterProfileEditorProps {
   mode: 'human' | 'animal';
@@ -103,15 +116,7 @@ const ACCESSORY_OPTIONS: Array<{ id: AccessoryStyleType; label: string }> = [
   { id: 'bolso', label: 'Bolso' },
 ];
 
-const EMOTION_OPTIONS: Array<{ id: VoiceEmotion; label: string }> = [
-  { id: 'sereno', label: 'Sereno' },
-  { id: 'neutral', label: 'Neutral' },
-  { id: 'nostalgico', label: 'Nostálgico' },
-  { id: 'alegre', label: 'Alegre' },
-  { id: 'triste', label: 'Triste' },
-  { id: 'tenso', label: 'Tenso' },
-  { id: 'susurro', label: 'Susurro' },
-];
+const EMOTION_OPTIONS = VOICE_EMOTION_OPTIONS;
 
 export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
   mode,
@@ -131,7 +136,17 @@ export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
     ...ANIMAL_SPECIES_DEFAULTS[animalProfile?.species ?? 'gato'],
     ...(animalProfile ?? {}),
   };
-  const vp: VoiceIdentityProfile = { ...DEFAULT_VOICE_IDENTITY, ...(voiceIdentity ?? {}) };
+  const vp: VoiceIdentityProfile = normalizeVoiceProfile({ ...DEFAULT_VOICE_IDENTITY, ...(voiceIdentity ?? {}) });
+  const [identities, setIdentities] = useState<IdentityAvailability[]>([]);
+  useEffect(() => {
+    void ferNeuralVoiceEngine.listIdentities().then(setIdentities).catch(() => setIdentities([]));
+  }, []);
+  const autoIdentityId = pickDefaultFerIdentity(actorName || 'personaje', humanProfile?.apparentAge);
+  const effectiveIdentity = getFerIdentity(vp.ferVoiceId || autoIdentityId);
+  const currentDialectId =
+    vp.dialect ||
+    DIALECT_OPTIONS.find((d) => d.language === vp.language && (d.id !== 'es_MX_michoacan' || /michoac/i.test(vp.accent)))?.id ||
+    'es_MX';
 
   const patchHuman = (patch: Partial<HumanAppearanceProfile>) => {
     onChangeHuman?.({ ...hp, ...patch });
@@ -330,7 +345,7 @@ export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
               <div className="flex items-center gap-2">
                 <Volume2 className="h-4 w-4 text-emerald-300" aria-hidden="true" />
                 <span className="text-xs font-semibold text-white">
-                  Identidad vocal neuronal y local (reutilizable)
+                  Identidad vocal FER (reutilizable)
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -338,41 +353,27 @@ export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
                   type="button"
                   disabled={testingNeural}
                   onClick={() => {
-                    const runPreview = async () => {
+                    void (async () => {
                       setTestingNeural(true);
                       setVoiceFeedback(null);
                       try {
-                        const effectiveProfile: VoiceIdentityProfile = {
-                          ...vp,
-                          engine: 'gemini_neural',
-                          geminiVoiceName:
-                            vp.geminiVoiceName || pickDefaultGeminiVoice(actorName || 'personaje', hp.apparentAge),
-                        };
                         const res = await voiceEngine.previewNeuralVoice(
-                          effectiveProfile,
+                          { ...vp, engine: 'fer_neural' },
                           actorName || 'este personaje'
                         );
                         setVoiceFeedback({
                           type: 'ok',
-                          text: `Voz neuronal ${res.voiceName} (${res.modelUsed}) reproducida.`,
+                          text: `Voz neuronal ${res.identityName ?? ''}${res.substituted ? ' (sustituta: la elegida no está instalada)' : ''} generada en tu dispositivo${res.fromCache ? ' (desde caché)' : ''}.`,
                         });
                       } catch (err) {
                         setVoiceFeedback({
                           type: 'err',
-                          text:
-                            err instanceof Error
-                              ? err.message
-                              : 'No se pudo sintetizar la voz neuronal.',
+                          text: err instanceof Error ? err.message : 'No se pudo generar la voz neuronal.',
                         });
                       } finally {
                         setTestingNeural(false);
                       }
-                    };
-                    if (onRequestAIConsent) {
-                      onRequestAIConsent(runPreview);
-                    } else {
-                      void runPreview();
-                    }
+                    })();
                   }}
                   className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-violet-400/60 bg-violet-600/25 px-3 py-1 text-[11px] font-semibold text-violet-100 hover:bg-violet-600/40 disabled:opacity-50"
                 >
@@ -389,7 +390,7 @@ export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
                   className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/25"
                 >
                   <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Voz local
+                  Voz del sistema
                 </button>
               </div>
             </div>
@@ -407,74 +408,77 @@ export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
               </p>
             )}
 
-            {/* Gemini Neural Voice Selector & Mode */}
+            {/* FER Neural identity selector & engine */}
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-[11px] text-slate-300">
-                Motor de voz preferido
+                Motor de voz
                 <select
-                  value={vp.engine ?? 'gemini_neural'}
-                  onChange={(e) =>
-                    patchVoice({
-                      engine: e.target.value as 'gemini_neural' | 'local_browser',
-                    })
-                  }
+                  value={vp.engine === 'local_browser' ? 'local_browser' : 'fer_neural'}
+                  onChange={(e) => patchVoice({ engine: e.target.value as 'fer_neural' | 'local_browser' })}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-[#06070d] px-2.5 py-1.5 text-xs text-white"
                 >
-                  <option value="gemini_neural">Voz neuronal Gemini 3.8 (alta calidad)</option>
-                  <option value="local_browser">Voz local del navegador (sin conexión)</option>
+                  <option value="fer_neural">FER Neural Voice Engine (neuronal, en el dispositivo)</option>
+                  <option value="local_browser">Voz del sistema (no neuronal)</option>
                 </select>
               </label>
 
               <label className="block text-[11px] text-slate-300">
-                Timbre neuronal Gemini
+                Identidad vocal
                 <select
-                  value={
-                    vp.geminiVoiceName ||
-                    pickDefaultGeminiVoice(actorName || 'personaje', hp.apparentAge)
-                  }
-                  onChange={(e) =>
-                    patchVoice({ geminiVoiceName: e.target.value as GeminiVoiceName })
-                  }
+                  value={vp.ferVoiceId ?? ''}
+                  onChange={(e) => patchVoice({ ferVoiceId: e.target.value || undefined })}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-[#06070d] px-2.5 py-1.5 text-xs text-white"
                 >
-                  {GEMINI_NEURAL_VOICES.map((voice) => (
-                    <option key={voice.id} value={voice.id}>
-                      {voice.label} ({voice.timbre})
+                  <option value="">Automática ({getFerIdentity(autoIdentityId)?.name ?? '—'})</option>
+                  {identities.map((x) => (
+                    <option key={x.identity.id} value={x.identity.id} disabled={!x.identity.basePackId}>
+                      {x.identity.name} · {x.identity.accentLabel}
+                      {x.available ? '' : x.identity.basePackId ? ' (no instalada)' : ' (pendiente: sin modelo)'}
                     </option>
                   ))}
                 </select>
               </label>
             </div>
+            {effectiveIdentity && (
+              <p className="text-[10px] text-slate-500">
+                {effectiveIdentity.description}{' '}
+                {identities.find((x) => x.identity.id === effectiveIdentity.id)?.available === false &&
+                  'Instálala en FER Voice Studio; mientras tanto se usará otra identidad instalada (indicado como sustituta).'}
+              </p>
+            )}
 
             <label className="block text-[11px] text-slate-300">
-              Diseño de voz personalizado (Gemini Voice Design · opcional)
+              Notas de dirección vocal (informativas)
               <input
                 type="text"
                 value={vp.voiceDesignStyle ?? ''}
-                onChange={(e) =>
-                  patchVoice({
-                    voiceDesignStyle: e.target.value,
-                    useVoiceDesign: e.target.value.trim().length > 0,
-                  })
-                }
-                placeholder="Ej. Voz mexicana cálida, ligeramente bromista y relajada..."
+                onChange={(e) => patchVoice({ voiceDesignStyle: e.target.value })}
+                placeholder="Ej. habla rápido cuando está nervioso, ríe al final de las frases…"
                 maxLength={260}
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-[#06070d] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500"
               />
+              <span className="mt-0.5 block text-[10px] text-slate-500">
+                El modelo neuronal no interpreta texto libre: la interpretación se controla con la emoción base, el
+                ritmo y el tono.
+              </span>
             </label>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-[11px] text-slate-300">
-                Idioma / acento
+                Normalización del texto
                 <select
-                  value={vp.language}
-                  onChange={(e) => patchVoice({ language: e.target.value })}
+                  value={currentDialectId}
+                  onChange={(e) => {
+                    const d = DIALECT_OPTIONS.find((x) => x.id === e.target.value);
+                    if (d) patchVoice({ dialect: d.id, language: d.language, accent: d.accent });
+                  }}
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-[#06070d] px-2.5 py-1.5 text-xs text-white"
                 >
-                  <option value="es-MX">Español (México / Latam)</option>
-                  <option value="es-ES">Español (España)</option>
-                  <option value="es-AR">Español (Argentina)</option>
-                  <option value="en-US">Inglés (EE. UU.)</option>
+                  {DIALECT_OPTIONS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.label}
+                    </option>
+                  ))}
                 </select>
               </label>
 
@@ -495,7 +499,7 @@ export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block text-[10px] text-slate-400">
-                  Tono ({vp.pitch.toFixed(2)})
+                  Tono · efecto posterior ({vp.pitch.toFixed(2)})
                   <input
                     type="range"
                     min={0.6}
@@ -526,9 +530,10 @@ export const CharacterProfileEditor: React.FC<CharacterProfileEditorProps> = ({
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
                 <div className="space-y-1.5">
                   <p>
-                    Transparencia vocal: ONIRIA usa Google Gemini Neural TTS (y respaldo local del
-                    navegador) y etiqueta siempre los diálogos como{' '}
-                    <strong>recreación vocal sintética</strong>.
+                    Transparencia vocal: ONIRIA genera las voces en tu dispositivo con identidades sintéticas
+                    FER (no clona voces de personas reales) y etiqueta siempre los diálogos como{' '}
+                    <strong>voz sintética</strong>. Interpretación «{getPerformancePreset(emotionToStyle(vp.emotion)).label}»:{' '}
+                    {getPerformancePreset(emotionToStyle(vp.emotion)).limitation}
                   </p>
                   <label className="flex items-center gap-2 text-slate-200">
                     <input

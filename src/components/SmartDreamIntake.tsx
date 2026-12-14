@@ -23,8 +23,9 @@ import type {
   MemoryItem,
   OniriaSettings,
   ReferenceImage,
+  DreamVoiceNote,
 } from '../types/oniria';
-import { aiClient } from '../services/aiClient';
+import { localIntelligence } from '../services/localIntelligence';
 import { generateId } from '../utils/dreamLogic';
 import { compressImageFile } from '../utils/imageCompression';
 import {
@@ -73,11 +74,13 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
     settings.automation?.defaultTier ?? 'smart_processing'
   );
   const [images, setImages] = useState<ReferenceImage[]>([]);
+  const [voiceNotes, setVoiceNotes] = useState<DreamVoiceNote[]>([]);
+  const [isRecordingNote, setIsRecordingNote] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const [sourceMethod, setSourceMethod] = useState<DreamRecord['sourceInputMethod']>('texto');
 
   // Voice dictation (Web Speech API)
   const [isDictating, setIsDictating] = useState(false);
-  const [transcribingAudio, setTranscribingAudio] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   // Pipeline state with Cancel / Retry / Resume checkpoint
@@ -123,9 +126,32 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
 
     if (!SpeechRec) {
       setErrorMsg(
-        'El dictado en vivo no está disponible en este navegador. Puedes subir una nota de voz en audio para transcribirla con Gemini.'
+        'El dictado en vivo no está disponible en este navegador. Graba o sube una nota de voz: se guarda con tu sueño y puedes transcribirla tú, o usa el dictado del teclado de tu iPhone.'
       );
       return;
+    }
+
+    // Honest disclosure: browser speech recognition is provided by the browser/OS vendor and may
+    // process audio on their servers. ONIRIA never starts it without the user's explicit choice.
+    const ACK_KEY = 'oniria_dictation_disclosure_v053';
+    let acknowledged = false;
+    try {
+      acknowledged = localStorage.getItem(ACK_KEY) === '1';
+    } catch {
+      acknowledged = false;
+    }
+    if (!acknowledged) {
+      const ok = window.confirm(
+        'El dictado en vivo usa el reconocimiento de voz de tu navegador o sistema (Safari/Apple, Chrome/Google). ' +
+          'Según tu dispositivo, ese reconocimiento puede procesar el audio en los servidores de esa empresa; ONIRIA no lo controla ni recibe nada. ' +
+          'Alternativa 100% local: graba una nota de voz y transcríbela tú.\n\n¿Usar el dictado del navegador?'
+      );
+      if (!ok) return;
+      try {
+        localStorage.setItem(ACK_KEY, '1');
+      } catch {
+        // ignore
+      }
     }
 
     const rec = new SpeechRec() as {
@@ -188,38 +214,85 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
     e.target.value = '';
   };
 
+  const addVoiceNoteFromBlob = (blob: Blob, name: string) => {
+    if (blob.size > 12 * 1024 * 1024) {
+      setErrorMsg('La nota de voz supera el límite de 12 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      const dataUrl = reader.result;
+      const note: DreamVoiceNote = {
+        id: generateId('voz'),
+        name,
+        mimeType: blob.type || 'audio/mp4',
+        dataUrl,
+        addedAt: new Date().toISOString(),
+      };
+      // Measure duration locally (no upload).
+      try {
+        const probe = new Audio(dataUrl);
+        probe.onloadedmetadata = () => {
+          if (Number.isFinite(probe.duration)) {
+            setVoiceNotes((prev) =>
+              prev.map((n) => (n.id === note.id ? { ...n, durationSec: Math.round(probe.duration * 10) / 10 } : n))
+            );
+          }
+        };
+      } catch {
+        // ignore
+      }
+      setVoiceNotes((prev) => [...prev, note].slice(0, 3));
+      if (!rawText.trim()) setSourceMethod('audio');
+      setStageNote(
+        'Nota de voz guardada en tu dispositivo. La transcripción automática local aún no está disponible: escúchala y escribe el relato (o usa el dictado del teclado).'
+      );
+    };
+    reader.readAsDataURL(blob);
+  };
+
   const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 6 * 1024 * 1024) {
-      setErrorMsg('El archivo de audio supera el límite de 6 MB.');
+    setErrorMsg(null);
+    addVoiceNoteFromBlob(file, file.name);
+  };
+
+  const toggleVoiceNoteRecording = async () => {
+    if (isRecordingNote) {
+      mediaRecorderRef.current?.stop();
       return;
     }
-
-    onRequestAIConsent('Transcribir nota de voz con Gemini (gemini-3.5-transcribe)', () => {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        if (typeof reader.result !== 'string') return;
-        setTranscribingAudio(true);
-        setErrorMsg(null);
-        try {
-          const res = await aiClient.transcribeAudio({
-            audioDataUrl: reader.result,
-            mimeType: file.type || 'audio/mp4',
-          });
-          if (res.transcript) {
-            setRawText((prev) => `${prev ? `${prev.trim()}\n\n` : ''}${res.transcript}`);
-            setSourceMethod('audio');
-          }
-        } catch (err) {
-          setErrorMsg(err instanceof Error ? err.message : 'No se pudo transcribir el audio.');
-        } finally {
-          setTranscribingAudio(false);
-        }
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg('Este navegador no permite grabar audio aquí. Puedes subir una nota de voz grabada con tu teléfono.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferred = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(
+        (t) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t)
+      );
+      const rec = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
-      reader.readAsDataURL(file);
-    });
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setIsRecordingNote(false);
+        mediaRecorderRef.current = null;
+        const blob = new Blob(chunks, { type: rec.mimeType || preferred || 'audio/mp4' });
+        if (blob.size > 0) addVoiceNoteFromBlob(blob, `Nota de voz ${new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`);
+      };
+      rec.start();
+      mediaRecorderRef.current = rec;
+      setIsRecordingNote(true);
+      setErrorMsg(null);
+    } catch {
+      setErrorMsg('No se pudo acceder al micrófono. Revisa los permisos del navegador.');
+    }
   };
 
   const handleQuickNoRecall = async () => {
@@ -333,6 +406,7 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
         clarityLevel: level === 'sueno_completo' ? 7 : 5,
         fearLevel: 1,
         referenceImages: images,
+        ...(voiceNotes.length > 0 ? { voiceNotes } : {}),
         provenance: 'confirmed_memory',
         disturbingFlag: false,
         versionHistory: [
@@ -364,21 +438,22 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
       setCheckpointDream(null);
       setRawText('');
       setImages([]);
+      setVoiceNotes([]);
       setStage('done');
-      setStageNote('Guardado localmente sin consumo de IA.');
+      setStageNote('Guardado en tu dispositivo.');
       onDreamSaved(finalLocal);
       return;
     }
 
-    // Tier 2 / Tier 3: Process with Gemini under permanent protocol v0.5.1
+    // Tier 2 / Tier 3: ONIRIA Local Intelligence (rule-based, on-device) under the permanent protocol
     const executeAI = async () => {
       const controller = new AbortController();
       abortRef.current = controller;
       setStage('analyzing');
-      setStageNote('Procesando con Gemini bajo el Protocolo Permanente ONIRIA v0.5.1…');
+      setStageNote('Procesando en tu dispositivo con ONIRIA Local Intelligence (reglas, sin servicios externos)…');
 
       try {
-        const res = await aiClient.processDream(
+        const res = await localIntelligence.processDream(
           {
             originalNarrative: workingDream.originalNarrative,
             explicitEntryLevel: explicitLevel === 'auto' ? undefined : explicitLevel,
@@ -549,7 +624,7 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
           updatedAt: new Date().toISOString(),
         };
 
-        // Compute cross-dream connections combining local confirmed memory links & Gemini suggestions
+        // Compute cross-dream connections combining confirmed memory links & local suggestions
         if (settings.automation?.autoDetectConnections !== false) {
           const localConns = computeCrossDreamConnections(
             enrichedDream,
@@ -587,6 +662,7 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
         setPendingEntities(aiData.pendingEntityConfirmations);
         setRawText('');
         setImages([]);
+        setVoiceNotes([]);
         setStage('done');
         setStageNote(`«${enrichedDream.title}» procesado y archivado con éxito.`);
         onDreamSaved(enrichedDream);
@@ -613,12 +689,8 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
       }
     };
 
-    onRequestAIConsent(
-      'Procesar este sueño con Gemini bajo el Protocolo Permanente ONIRIA v0.5.1 (corrección, ficha, memoria y conexiones)',
-      () => {
-        void executeAI();
-      }
-    );
+    // Everything runs on this device: no consent gate for external services is needed anymore.
+    void executeAI();
   };
 
   const handleConfirmAmbiguousEntity = async (entity: DreamExtractedEntity) => {
@@ -799,16 +871,26 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
 
           <button
             type="button"
-            onClick={() => audioInputRef.current?.click()}
-            disabled={transcribingAudio}
-            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800/80 text-xs text-slate-300 flex items-center gap-1.5"
+            onClick={() => void toggleVoiceNoteRecording()}
+            className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs flex items-center gap-1.5 transition ${
+              isRecordingNote
+                ? 'border-rose-400/60 bg-rose-500/20 text-rose-100'
+                : 'border-slate-700/80 bg-slate-950/60 text-slate-300 hover:bg-slate-800/80'
+            }`}
+            title="Graba una nota de voz que se guarda con el sueño en tu dispositivo"
           >
-            {transcribingAudio ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-300" />
-            ) : (
-              <AudioLines className="w-3.5 h-3.5 text-violet-300" />
-            )}
-            {transcribingAudio ? 'Transcribiendo…' : 'Audio'}
+            <AudioLines className="w-3.5 h-3.5 text-violet-300" />
+            {isRecordingNote ? 'Detener grabación' : 'Grabar nota'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => audioInputRef.current?.click()}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-950/60 hover:bg-slate-800/80 text-xs text-slate-300 flex items-center gap-1.5"
+            title="Adjunta una nota de voz existente (se guarda localmente)"
+          >
+            <AudioLines className="w-3.5 h-3.5 text-violet-300" />
+            Subir audio ({voiceNotes.length}/3)
           </button>
           <input
             ref={audioInputRef}
@@ -838,6 +920,32 @@ export const SmartDreamIntake: React.FC<SmartDreamIntakeProps> = ({
       </div>
 
       {/* Attached image previews */}
+      {voiceNotes.length > 0 && (
+        <div className="space-y-2" aria-label="Notas de voz adjuntas">
+          {voiceNotes.map((note) => (
+            <div key={note.id} className="rounded-xl border border-violet-500/20 bg-slate-950/60 p-2 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+                <span className="truncate">
+                  {note.name}
+                  {typeof note.durationSec === 'number' ? ` · ${note.durationSec.toFixed(1)} s` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVoiceNotes((prev) => prev.filter((n) => n.id !== note.id))}
+                  className="min-h-[32px] px-2 rounded-lg text-rose-300 hover:bg-rose-500/10"
+                >
+                  Quitar
+                </button>
+              </div>
+              <audio controls preload="metadata" src={note.dataUrl} className="w-full h-9" />
+              <p className="text-[10px] text-slate-500">
+                Guardada solo en tu dispositivo. Transcripción automática local no disponible todavía: escúchala y escribe el relato arriba.
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+
       {images.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {images.map((img) => (

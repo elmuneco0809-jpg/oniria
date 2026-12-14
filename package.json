@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "oniria",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.5.3",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -9,10 +9,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/utils/dreamLogic.test.ts src/utils/experienceLogic.test.ts src/utils/dreamIntelligence.test.ts src/engine3d/worldMath.test.ts src/engine3d/dreamWorldValidator.test.ts src/engine3d/livingDreamEngine.test.ts src/engine2d/engine2d.test.ts src/engineVoice/engineVoice.test.ts src/localIntelligence/localIntelligence.test.ts",
+    "voices:build": "tsx tools/build-fervoice-pack.mts"
   },
   "dependencies": {
-    "@google/genai": "^3.9.0",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.1.1",

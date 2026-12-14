@@ -7,7 +7,7 @@ import type {
   OniriaSettings,
 } from '../types/oniria';
 import { createAlternativeFromDream } from '../utils/dreamLogic';
-import { aiClient } from '../services/aiClient';
+import { localIntelligence } from '../services/localIntelligence';
 import { ProvenanceLabel } from './ProvenanceLabel';
 
 interface AlternativeReconstructionViewProps {
@@ -97,7 +97,7 @@ export const AlternativeReconstructionView: React.FC<AlternativeReconstructionVi
       setAiLoading(true);
       setError(null);
       try {
-        const res = await aiClient.reconstructAlternative({
+        const res = await localIntelligence.reconstructAlternative({
           originalNarrative: sourceDream.originalNarrative,
           instructions,
           lightingMood: draft.lightingMood,

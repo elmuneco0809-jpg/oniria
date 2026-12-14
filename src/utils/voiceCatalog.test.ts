@@ -1,106 +1,72 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GEMINI_NEURAL_VOICES,
-  TTS_DESIGN_MODEL,
-  TTS_FAST_MODEL,
-  buildNeuralStylePrompt,
-  isValidGeminiVoiceName,
-  pickDefaultGeminiVoice,
-  sanitizeTtsRequest,
+  DEFAULT_VOICE_IDENTITY,
+  EMOTION_TO_STYLE,
+  LEGACY_GEMINI_TO_FER,
+  NARRATOR_VOICE_STYLES,
+  emotionFromHint,
+  languageToDialect,
+  normalizeVoiceProfile,
+  pickDefaultFerIdentity,
+  pitchToSemitones,
+  profileToSynthesisParams,
+  resolveProfileIdentityId,
+  synthesizableIdentities,
 } from './voiceCatalog.ts';
+import { FER_VOICE_IDENTITIES } from '../engineVoice/voices/identityCatalog.ts';
 
-describe('Gemini 3.8 Neural Voice Catalog & Sanitizer', () => {
-  it('exposes the 5 supported Gemini prebuilt voices', () => {
-    assert.equal(GEMINI_NEURAL_VOICES.length, 5);
-    assert.equal(isValidGeminiVoiceName('Kore'), true);
-    assert.equal(isValidGeminiVoiceName('Zephyr'), true);
-    assert.equal(isValidGeminiVoiceName('Puck'), true);
-    assert.equal(isValidGeminiVoiceName('Charon'), true);
-    assert.equal(isValidGeminiVoiceName('Fenrir'), true);
-    assert.equal(isValidGeminiVoiceName('UnknownVoice'), false);
+describe('FER voice catalog (v0.5.3, no external providers)', () => {
+  it('defaults to the on-device FER neural engine', () => {
+    assert.equal(DEFAULT_VOICE_IDENTITY.engine, 'fer_neural');
+    assert.ok(!/gemini/i.test(DEFAULT_VOICE_IDENTITY.disclosureLabel ?? ''));
   });
 
-  it('assigns coherent default voices based on character name & age', () => {
-    assert.equal(pickDefaultGeminiVoice('Mi hermana'), 'Kore');
-    assert.equal(pickDefaultGeminiVoice('Abuela'), 'Zephyr');
-    assert.equal(pickDefaultGeminiVoice('Hombre coreano'), 'Charon');
-    assert.equal(pickDefaultGeminiVoice('Narrador nocturno'), 'Charon');
+  it('migrates v0.5.2 Gemini profiles on read without inventing identities', () => {
+    const migrated = normalizeVoiceProfile({ engine: 'gemini_neural', geminiVoiceName: 'Charon', disclosureLabel: 'Voz Gemini' });
+    assert.equal(migrated.engine, 'fer_neural');
+    assert.equal(migrated.ferVoiceId, 'mateo');
+    assert.ok(!/gemini/i.test(migrated.disclosureLabel ?? ''));
+    assert.equal(resolveProfileIdentityId({ geminiVoiceName: 'Kore' }), 'elena');
+    for (const id of Object.values(LEGACY_GEMINI_TO_FER)) {
+      const identity = FER_VOICE_IDENTITIES.find((v) => v.id === id);
+      assert.ok(identity?.basePackId, `${id} must have a real model`);
+    }
   });
 
-  it('builds rich Spanish style prompt from voice profile and custom Voice Design', () => {
-    const prompt = buildNeuralStylePrompt({
-      profile: {
-        language: 'es-MX',
-        emotion: 'nostalgico',
-        rate: 0.8,
-        pitch: 0.82,
-        voiceDesignStyle: 'con pausas cinematográficas suaves',
-      },
-    });
-    assert.match(prompt, /español de México/i);
-    assert.match(prompt, /nostálgico/i);
-    assert.match(prompt, /lento y pausado/i);
-    assert.match(prompt, /pausas cinematográficas suaves/i);
+  it('keeps an explicit system-voice choice as system voice', () => {
+    assert.equal(normalizeVoiceProfile({ engine: 'local_browser' }).engine, 'local_browser');
   });
 
-  it('routes fast TTS to gemini-3.8-flash-lite-tts and custom Voice Design to gemini-3.8-flash-tts', () => {
-    const fast = sanitizeTtsRequest({
-      text: 'Hola, ¿qué va a llevar?',
-      voiceName: 'Charon',
-      language: 'es-MX',
-      emotion: 'neutral',
-    });
-    assert.equal(fast.valid, true);
-    assert.equal(fast.data?.model, TTS_FAST_MODEL);
-    assert.equal(fast.data?.voiceName, 'Charon');
-
-    const design = sanitizeTtsRequest({
-      text: '¿Qué es esta madre? ¡Tráigamela cocida!',
-      voiceName: 'Puck',
-      stylePrompt: 'Voz mexicana sorprendida y bromista',
-    });
-    assert.equal(design.valid, true);
-    assert.equal(design.data?.model, TTS_DESIGN_MODEL);
-    assert.equal(design.data?.mode, 'design');
+  it('only offers identities that have a neural model', () => {
+    const ids = synthesizableIdentities().map((v) => v.id);
+    assert.deepEqual(ids.sort(), ['elena', 'mateo', 'valentina']);
+    assert.equal(pickDefaultFerIdentity('Mi hermana'), 'elena');
+    assert.equal(pickDefaultFerIdentity('Hombre coreano'), 'mateo');
+    assert.ok(['mateo', 'elena'].includes(pickDefaultFerIdentity('Xq')));
+    for (const preset of NARRATOR_VOICE_STYLES) {
+      assert.ok(ids.includes(preset.identityId), `${preset.id} uses a real identity`);
+    }
   });
 
-  it('sanitizes invalid voice names back to Kore and rejects empty text', () => {
-    const empty = sanitizeTtsRequest({ text: '   ' });
-    assert.equal(empty.valid, false);
-
-    const fallback = sanitizeTtsRequest({
-      text: 'Prueba de voz segura',
-      voiceName: 'InjectedVoice<script>',
-    });
-    assert.equal(fallback.valid, true);
-    assert.equal(fallback.data?.voiceName, 'Kore');
+  it('maps every profile emotion to a real performance style', () => {
+    assert.equal(Object.keys(EMOTION_TO_STYLE).length, 10);
+    assert.equal(emotionFromHint('miedo'), 'tenso');
+    assert.equal(emotionFromHint('desconocido'), undefined);
   });
 
-  it('enforces exactly 2 distinct speakers for dual-speaker screenplay synthesis', () => {
-    const invalidCount = sanitizeTtsRequest({
-      dualSpeaker: {
-        speakers: [{ speaker: 'Yo', voiceName: 'Puck' }],
-        lines: [{ speaker: 'Yo', text: 'Hola' }],
-      },
-    });
-    assert.equal(invalidCount.valid, false);
-
-    const validDual = sanitizeTtsRequest({
-      dualSpeaker: {
-        speakers: [
-          { speaker: 'Yo', voiceName: 'Puck' },
-          { speaker: 'Hermana', voiceName: 'Kore' },
-        ],
-        lines: [
-          { speaker: 'Yo', text: '¿Qué es esta madre?' },
-          { speaker: 'Hermana', text: 'Si no lo quieres, dámelo a mí.' },
-        ],
-      },
-    });
-    assert.equal(validDual.valid, true);
-    assert.equal(validDual.data?.model, TTS_DESIGN_MODEL);
-    assert.equal(validDual.data?.dualSpeaker?.speakers.length, 2);
-    assert.equal(validDual.data?.dualSpeaker?.lines.length, 2);
+  it('resolves dialects, pitch and speed', () => {
+    assert.equal(languageToDialect('es-MX', 'Michoacán'), 'es_MX_michoacan');
+    assert.equal(languageToDialect('es-AR'), 'es_AR');
+    assert.equal(languageToDialect('es-CO'), 'es_CO');
+    assert.equal(languageToDialect('es-ES'), 'es_419');
+    assert.equal(pitchToSemitones(1), 0);
+    assert.equal(pitchToSemitones(2), 6);
+    const p = profileToSynthesisParams({ profile: { ferVoiceId: 'elena', rate: 0.9, emotion: 'susurro' } });
+    assert.equal(p.identityId, 'elena');
+    assert.equal(p.style, 'susurro');
+    assert.equal(p.speed, 0.9);
+    const over = profileToSynthesisParams({ profile: { ferVoiceId: 'mateo', emotion: 'sereno' }, emotionOverride: 'enojo' });
+    assert.equal(over.style, 'enojo');
   });
 });

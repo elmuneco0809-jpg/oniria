@@ -44,7 +44,6 @@ import { voiceEngine } from './utils/voiceEngine';
 import { useOnlineStatus, usePWAInstall } from './hooks/usePWAInstall';
 import { useExperienceMode } from './hooks/useExperienceMode';
 import { AtmosphereBackground } from './components/AtmosphereBackground';
-import { AIConsentModal } from './components/AIConsentModal';
 import { HomeView } from './components/HomeView';
 import { DreamJournalView } from './components/DreamJournalView';
 import {
@@ -143,8 +142,6 @@ export default function App() {
   const explorerSessionRef = useRef<ExplorerSessionSnapshot | null>(null);
 
   // AI Privacy Consent Modal flow
-  const [consentModalOpen, setConsentModalOpen] = useState(false);
-  const pendingAIActionRef = useRef<(() => Promise<void>) | null>(null);
 
   const isOnline = useOnlineStatus();
   const {
@@ -429,28 +426,12 @@ export default function App() {
     explorerSessionRef.current = null;
   };
 
+  /**
+   * v0.5.3: every "intelligent" action now runs locally (ONIRIA Local Intelligence + FER Neural
+   * Voice Engine). Nothing leaves the device, so no network check or external-AI consent is needed.
+   */
   const handleRequestAIConsent = (action: () => Promise<void>) => {
-    if (!isOnline) {
-      setOfflineAiNotice(
-        'Gemini requiere conexión a internet. Tus recuerdos y herramientas locales siguen funcionando sin conexión.'
-      );
-      window.setTimeout(() => setOfflineAiNotice(null), 5000);
-      return;
-    }
-    if (settings.aiConsentGranted) {
-      action();
-      return;
-    }
-    pendingAIActionRef.current = action;
-    setConsentModalOpen(true);
-  };
-
-  const handleAcceptConsent = async () => {
-    await handleUpdateSettings({ aiConsentGranted: true });
-    setConsentModalOpen(false);
-    const fn = pendingAIActionRef.current;
-    pendingAIActionRef.current = null;
-    if (fn) await fn();
+    void action();
   };
 
   const handleEmergencyStop = () => {
@@ -1083,19 +1064,10 @@ export default function App() {
           }`}
         >
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Sin conexión · Archivo local activo (Gemini requiere red)</span>
+          <span>Sin conexión · ONIRIA sigue funcionando por completo en tu dispositivo</span>
         </div>
       )}
 
-      {/* Explicit AI Privacy Consent Modal */}
-      <AIConsentModal
-        open={consentModalOpen}
-        onClose={() => {
-          setConsentModalOpen(false);
-          pendingAIActionRef.current = null;
-        }}
-        onAccept={handleAcceptConsent}
-      />
     </div>
   );
 }

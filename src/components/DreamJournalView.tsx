@@ -58,7 +58,7 @@ import {
 } from '../utils/dreamIntelligence';
 import { compressImageFile } from '../utils/imageCompression';
 import { validateAndSanitizeDreamExperience } from '../engine3d/livingDreamEngine';
-import { aiClient, type CompareDreamsResponse } from '../services/aiClient';
+import { localIntelligence, type CompareDreamsResponse } from '../services/localIntelligence';
 import { ProvenanceLabel } from './ProvenanceLabel';
 import { SmartDreamIntake } from './SmartDreamIntake';
 import { DreamDetailTabsView } from './DreamDetailTabsView';
@@ -334,7 +334,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
       setSemanticLoading(true);
       setAiError(null);
       try {
-        const res = await aiClient.semanticSearch({
+        const res = await localIntelligence.semanticSearch({
           query: searchQuery.trim(),
           dreams: dreams
             .filter((d) => d.entryLevel !== 'sin_recuerdo')
@@ -609,7 +609,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
             excerpt: d.originalNarrative.slice(0, 220),
           }));
 
-        const res = await aiClient.analyzeDream({
+        const res = await localIntelligence.analyzeDream({
           originalNarrative: form.originalNarrative,
           fragments: form.fragments,
           existingEntities: memories.map((m) => `${m.name} (${m.category})`),
@@ -660,7 +660,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
       setAiError(null);
       setStatusMessage(null);
       try {
-        const res = await aiClient.generateDreamExperience({
+        const res = await localIntelligence.generateDreamExperience({
           dream,
           memories: linkedMemories,
         });
@@ -736,7 +736,7 @@ export const DreamJournalView: React.FC<DreamJournalViewProps> = ({
       setCompareLoading(true);
       setAiError(null);
       try {
-        const res = await aiClient.compareDreams(targetDreams);
+        const res = await localIntelligence.compareDreams(targetDreams);
         setCompareResult(res);
       } catch (err) {
         setAiError(err instanceof Error ? err.message : 'Error al comparar sueños.');

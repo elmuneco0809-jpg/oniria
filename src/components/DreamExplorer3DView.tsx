@@ -1425,11 +1425,8 @@ export const DreamExplorer3DView: React.FC<DreamExplorer3DViewProps> = ({
           const spatial = audioEngine.computeSpatialGainAndPan(
             spkActor ? { x: spkActor.x, y: spkActor.y + 1.5, z: spkActor.z } : undefined
           );
-          const useNeural =
-            cur.aiConsentGranted &&
-            typeof navigator !== 'undefined' &&
-            navigator.onLine &&
-            voiceProf?.engine !== 'local_browser';
+          // FER Neural Voice Engine runs on-device: no network or external consent required.
+          const useNeural = voiceProf?.engine !== 'local_browser';
           const speakPayload = {
             utteranceKey: `${cur.sceneId}_${dlg.eventId}`,
             speakerActorId: dlg.speakerActorId,

@@ -1,20 +1,21 @@
 import type { CartoonDialogueCue, CartoonPhonemeMark, CartoonViseme } from './types';
-import type { VoiceEmotion, VoiceIdentityProfile } from '../types/oniria';
-import { aiClient } from '../services/aiClient';
-import { buildNeuralStylePrompt, pickDefaultGeminiVoice, type GeminiVoiceName } from '../utils/voiceCatalog';
-import { base64WavToObjectUrl } from '../utils/voiceEngine';
+import type { VoiceIdentityProfile } from '../types/oniria';
+import { emotionFromHint } from '../utils/voiceCatalog';
+import { synthesizeNeuralClip } from '../utils/voiceEngine';
+import type { VisemeMark } from '../engineVoice/synchronization/visemeSync';
 
 /**
- * Modular Voice & Lip-Sync Architecture for ONIRIA Dream Cartoon 2D.
+ * Modular Voice & Lip-Sync Architecture for ONIRIA Dream Cartoon 2D (v0.5.3).
  *
- * Connected to Google Gemini 3.8 Neural TTS (`gemini-3.8-flash-lite-tts` & `gemini-3.8-flash-tts`)
- * while preserving deterministic offline text-to-viseme alignment and local browser fallback:
- *  - Plays neural WAV audio tracks attached to `cue.audioUrl` (synthesized on demand or cached).
- *  - Supports deterministic Spanish text-to-viseme estimation so scrubbing & preview stay in sync.
- *  - Enforces STRICT single-speaker ownership: only the active speaker moves their mouth.
+ * Connected to the FER Neural Voice Engine (on-device ONNX/WASM inference):
+ *  - Audio for every dialogue cue is generated BEFORE final timing, so event durations follow the
+ *    real audio length.
+ *  - Each cue carries the measured viseme track (amplitude + phonemes) of its own waveform.
+ *  - Without generated audio, a deterministic text-to-viseme estimate keeps scrubbing in sync.
+ *  - STRICT single-speaker ownership: only the active speaker moves their mouth.
  */
 export interface VoiceEngineAdapter {
-  readonly id: 'gemini_neural' | 'local_preview';
+  readonly id: 'fer_neural' | 'local_preview';
   readonly displayName: string;
   readonly isNeuralReady: boolean;
   speakPreview(cue: CartoonDialogueCue, volume?: number): void;
@@ -116,84 +117,77 @@ export function resolveActorViseme(
   return 'rest';
 }
 
-const EMOTION_MAP: Record<string, VoiceEmotion> = {
-  neutral: 'neutral',
-  calma: 'sereno',
-  alegria: 'alegre',
-  sorpresa: 'alegre',
-  tristeza: 'triste',
-  miedo: 'tenso',
-  tension: 'tenso',
-  enojo: 'tenso',
-  nostalgia: 'nostalgico',
-};
+/** Converts the engine's measured viseme track to 2D phoneme marks. */
+export function visemeMarksToCartoon(marks: VisemeMark[]): CartoonPhonemeMark[] {
+  const out: CartoonPhonemeMark[] = [];
+  for (const m of marks) {
+    const prev = out[out.length - 1];
+    if (prev && prev.viseme === m.viseme && Math.abs(prev.time + prev.duration - m.time) < 0.005) {
+      prev.duration += m.duration;
+    } else {
+      out.push({ time: m.time, duration: m.duration, viseme: m.viseme });
+    }
+  }
+  return out;
+}
+
+export interface SynthesizedCue {
+  audioUrl: string;
+  duration: number;
+  phonemes: CartoonPhonemeMark[];
+  identityName: string;
+  substituted: boolean;
+  fromCache: boolean;
+}
 
 /**
- * Gemini 3.8 Neural + Local Fallback Voice Controller for 2D Dream Cartoon.
+ * FER Neural Voice controller for the 2D Dream Cartoon.
  */
 export class CartoonVoiceController implements VoiceEngineAdapter {
-  readonly id = 'gemini_neural' as const;
-  readonly displayName = 'Voz neuronal Gemini 3.8 (con respaldo local)';
+  readonly id = 'fer_neural' as const;
+  readonly displayName = 'FER Neural Voice Engine (en el dispositivo)';
   readonly isNeuralReady = true;
 
   private activeAudio: HTMLAudioElement | null = null;
   private lastSpokenKey: string | null = null;
-  private neuralAudioUrls = new Map<string, string>();
+  private neuralAudio = new Map<string, SynthesizedCue>();
 
-  /**
-   * Synthesizes a dialogue cue via server-side Gemini 3.8 TTS and caches its WAV Object URL.
-   */
+  /** Generates (or reuses) the neural audio of a dialogue cue. */
   async synthesizeCue(
     cue: CartoonDialogueCue,
     options?: {
       profile?: Partial<VoiceIdentityProfile>;
-      voiceName?: GeminiVoiceName;
       ageGroup?: string;
       expressionHint?: string;
+      signal?: AbortSignal;
     }
-  ): Promise<{ audioUrl: string; voiceName: GeminiVoiceName; modelUsed: string }> {
+  ): Promise<SynthesizedCue> {
     const key = `${cue.speakerActorId}:${cue.text.trim()}`;
-    const voiceName: GeminiVoiceName =
-      options?.voiceName ||
-      options?.profile?.geminiVoiceName ||
-      pickDefaultGeminiVoice(cue.speakerName, options?.ageGroup);
+    const existing = this.neuralAudio.get(key);
+    if (existing) return existing;
 
-    const existing = this.neuralAudioUrls.get(key);
-    if (existing) {
-      return { audioUrl: existing, voiceName, modelUsed: 'cache' };
-    }
-
-    const mappedEmotion =
-      (options?.expressionHint && EMOTION_MAP[options.expressionHint]) ||
-      options?.profile?.emotion ||
-      'neutral';
-    const stylePrompt = buildNeuralStylePrompt({
-      profile: options?.profile,
-      emotionOverride: mappedEmotion,
-      speakerName: cue.speakerName,
-    });
-    const useDesign = Boolean(
-      options?.profile?.useVoiceDesign ||
-        (options?.profile?.voiceDesignStyle && options.profile.voiceDesignStyle.trim())
-    );
-
-    const res = await aiClient.synthesizeVoice({
+    const clip = await synthesizeNeuralClip({
       text: cue.text.trim(),
-      voiceName,
-      stylePrompt,
-      emotion: mappedEmotion,
-      language: options?.profile?.language || 'es-MX',
-      mode: useDesign ? 'design' : 'fast',
-      useVoiceDesign: useDesign,
+      profile: options?.profile,
+      speakerName: cue.speakerName,
+      ageGroup: options?.ageGroup,
+      emotionOverride: emotionFromHint(options?.expressionHint),
+      signal: options?.signal,
     });
-
-    const audioUrl = base64WavToObjectUrl(res.audioBase64, res.mimeType);
-    this.neuralAudioUrls.set(key, audioUrl);
-    return { audioUrl, voiceName: res.voiceName, modelUsed: res.modelUsed };
+    const result: SynthesizedCue = {
+      audioUrl: clip.url,
+      duration: clip.duration,
+      phonemes: visemeMarksToCartoon(clip.visemes),
+      identityName: clip.identityName,
+      substituted: clip.substituted,
+      fromCache: clip.fromCache,
+    };
+    this.neuralAudio.set(key, result);
+    return result;
   }
 
   getCachedAudioUrl(cue: CartoonDialogueCue): string | undefined {
-    return this.neuralAudioUrls.get(`${cue.speakerActorId}:${cue.text.trim()}`);
+    return this.neuralAudio.get(`${cue.speakerActorId}:${cue.text.trim()}`)?.audioUrl;
   }
 
   speakPreview(cue: CartoonDialogueCue, volume = 0.85): void {
@@ -203,7 +197,7 @@ export class CartoonVoiceController implements VoiceEngineAdapter {
     this.stop();
     this.lastSpokenKey = key;
 
-    const audioUrl = cue.audioUrl || this.neuralAudioUrls.get(key);
+    const audioUrl = cue.audioUrl || this.neuralAudio.get(key)?.audioUrl;
     if (audioUrl) {
       const audio = new Audio(audioUrl);
       audio.volume = Math.max(0, Math.min(1, volume));
@@ -214,7 +208,7 @@ export class CartoonVoiceController implements VoiceEngineAdapter {
       return;
     }
 
-    // Lightweight offline browser Web Speech API fallback
+    // No neural audio generated yet: device system voice (not neural) as a quick preview.
     if ('speechSynthesis' in window && cue.text.trim()) {
       try {
         window.speechSynthesis.cancel();
@@ -250,13 +244,34 @@ export class CartoonVoiceController implements VoiceEngineAdapter {
 
   dispose(): void {
     this.stop();
-    for (const url of this.neuralAudioUrls.values()) {
+    for (const c of this.neuralAudio.values()) {
       try {
-        URL.revokeObjectURL(url);
+        URL.revokeObjectURL(c.audioUrl);
       } catch {
         // ignore
       }
     }
-    this.neuralAudioUrls.clear();
+    this.neuralAudio.clear();
   }
+}
+
+/**
+ * Re-times a production after its dialogue audio exists: every event that carries a dialogue lasts
+ * at least `audioDuration + tail` seconds and later events shift accordingly. Pure function.
+ */
+export function retimeEventsForAudio<
+  E extends { id: string; startTime: number; duration: number },
+>(events: E[], audioDurations: Map<string, number>, tail = 0.45): { events: E[]; totalDuration: number } {
+  const sorted = [...events].sort((a, b) => a.startTime - b.startTime);
+  let shift = 0;
+  const out: E[] = [];
+  for (const ev of sorted) {
+    const audio = audioDurations.get(ev.id);
+    const needed = typeof audio === 'number' ? audio + tail : 0;
+    const duration = Math.max(ev.duration, needed);
+    out.push({ ...ev, startTime: ev.startTime + shift, duration: Number(duration.toFixed(3)) });
+    shift += duration - ev.duration;
+  }
+  const totalDuration = out.reduce((m, e) => Math.max(m, e.startTime + e.duration), 0);
+  return { events: out, totalDuration: Number(totalDuration.toFixed(3)) };
 }

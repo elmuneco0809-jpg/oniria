@@ -30,6 +30,19 @@ export interface ReferenceImage {
   addedAt: string;
 }
 
+/** v0.5.3 — original voice recording kept with the dream (never sent anywhere). */
+export interface DreamVoiceNote {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** data: URL of the original recording, stored locally in IndexedDB and in backups. */
+  dataUrl: string;
+  durationSec?: number;
+  addedAt: string;
+  /** Manual transcription typed by the user, if any. */
+  manualTranscript?: string;
+}
+
 export interface DreamAIConnection {
   dreamTitle: string;
   connectionNote: string;
@@ -194,6 +207,8 @@ export interface DreamRecord {
   clarityLevel: number; // 1-10
   fearLevel: number; // 1-10
   referenceImages: ReferenceImage[];
+  /** v0.5.3 optional original voice notes (backward compatible). */
+  voiceNotes?: DreamVoiceNote[];
   provenance: 'confirmed_memory';
   disturbingFlag: boolean;
   aiAnalysis?: DreamAIAnalysis;
@@ -318,7 +333,10 @@ export type VoiceEmotion =
   | 'alegre'
   | 'triste'
   | 'tenso'
-  | 'susurro';
+  | 'susurro'
+  | 'enojo'
+  | 'sorpresa'
+  | 'cansancio';
 
 export interface VoiceIdentityProfile {
   language: string;
@@ -327,9 +345,25 @@ export interface VoiceIdentityProfile {
   pitch: number;
   volume: number;
   emotion: VoiceEmotion;
-  engine?: 'gemini_neural' | 'local_browser';
+  /**
+   * 'fer_neural'    → FER Neural Voice Engine (real on-device neural inference).
+   * 'local_browser' → the device's system voice (Web Speech). NOT neural, NOT a FER identity.
+   * 'gemini_neural' → legacy v0.5.2 value, read as 'fer_neural' (no data is rewritten).
+   */
+  engine?: 'fer_neural' | 'local_browser' | 'gemini_neural';
+  /** FER identity id (mateo, elena, valentina, …). Empty → chosen automatically. */
+  ferVoiceId?: string;
+  /** FER performance style override (narracion_tranquila, susurro, …). */
+  ferStyle?: string;
+  /** Spanish dialect used by the text normalizer (es_MX, es_MX_michoacan, es_AR, es_CO, es_419). */
+  dialect?: string;
+  /** Custom pronunciations applied before phonemization. */
+  pronunciations?: Array<{ word: string; respelling?: string; ipa?: string }>;
+  /** @deprecated v0.5.2 Gemini voice. Only read to migrate old profiles (see LEGACY_GEMINI_TO_FER). */
   geminiVoiceName?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
+  /** Free-form direction notes for the character's voice (kept from v0.5.2; informative only). */
   voiceDesignStyle?: string;
+  /** @deprecated v0.5.2 Gemini Voice Design toggle. Ignored. */
   useVoiceDesign?: boolean;
   isRealPersonRecreation?: boolean;
   authorizationConfirmed?: boolean;
@@ -553,6 +587,14 @@ export interface NarratorSettings {
   soundscape: SoundscapeType;
 }
 
+export interface NarrationBookmark {
+  id: string;
+  chapterIndex: number;
+  seconds: number;
+  label: string;
+  createdAt: string;
+}
+
 export interface NarrationRecord {
   id: string;
   title: string;
@@ -564,6 +606,16 @@ export interface NarrationRecord {
   provenance: ProvenanceType;
   createdAt: string;
   updatedAt: string;
+  // --- v0.5.3 optional (backward compatible) ---
+  progressChapterIndex?: number;
+  progressSeconds?: number;
+  bookmarks?: NarrationBookmark[];
+  voice?: {
+    mode: 'fer_neural' | 'local_browser';
+    identityId?: string;
+    style?: string;
+    presetId?: string;
+  };
 }
 
 export interface AlternativeReconstruction {

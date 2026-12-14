@@ -29,6 +29,7 @@ import type {
   CartoonExpressionId,
   CartoonLightingMood,
   CartoonPerspective,
+  CartoonPhonemeMark,
   CartoonProduction,
   CartoonSceneId,
   CartoonViseme,
@@ -44,8 +45,8 @@ import {
   adaptLivingDreamToCartoon,
   evaluateCartoonAtTime,
 } from '../engine2d/timelineEngine';
-import { CartoonVoiceController } from '../engine2d/voiceAdapter';
-import { aiClient } from '../services/aiClient';
+import { CartoonVoiceController, retimeEventsForAudio } from '../engine2d/voiceAdapter';
+import { localIntelligence } from '../services/localIntelligence';
 import { useImmersiveFullscreen } from '../hooks/useImmersiveFullscreen';
 import { CartoonCharacterEditor } from './CartoonCharacterEditor';
 
@@ -428,7 +429,7 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
       return;
     }
 
-    onRequestAIConsent(async () => {
+    void (async () => {
       setSynthesizingVoices(true);
       setStudioError(null);
       setStudioNotice(null);
@@ -436,9 +437,13 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
       voiceRef.current = controller;
 
       try {
-        const audioByEventId = new Map<string, string>();
+        const audioByEventId = new Map<string, { url: string; phonemes: CartoonPhonemeMark[] }>();
+        const durations = new Map<string, number>();
+        const substitutedNames = new Set<string>();
+        const usedNames = new Set<string>();
         let done = 0;
 
+        // 1) Generate every line's audio FIRST (one model in memory, cached on the device).
         for (const ev of dialogueEvents) {
           const cue = ev.dialogue!;
           done += 1;
@@ -456,40 +461,41 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
             ageGroup: castChar?.ageGroup,
             expressionHint: ev.expressions?.[cue.speakerActorId],
           });
-          audioByEventId.set(ev.id, res.audioUrl);
+          audioByEventId.set(ev.id, { url: res.audioUrl, phonemes: res.phonemes });
+          durations.set(ev.id, res.duration);
+          usedNames.add(res.identityName);
+          if (res.substituted) substitutedNames.add(cue.speakerName);
         }
 
-        setActiveProduction((prev) => ({
-          ...prev,
-          events: prev.events.map((ev) => {
-            const url = audioByEventId.get(ev.id);
-            if (!url || !ev.dialogue) return ev;
-            return {
-              ...ev,
-              dialogue: {
-                ...ev.dialogue,
-                audioUrl: url,
-              },
-            };
-          }),
-        }));
+        // 2) Then fix the final timing from the real audio durations.
+        setActiveProduction((prev) => {
+          const withAudio = prev.events.map((ev) => {
+            const a = audioByEventId.get(ev.id);
+            if (!a || !ev.dialogue) return ev;
+            return { ...ev, dialogue: { ...ev.dialogue, audioUrl: a.url, phonemes: a.phonemes } };
+          });
+          const retimed = retimeEventsForAudio(withAudio, durations);
+          return { ...prev, events: retimed.events, duration: Math.max(prev.duration, retimed.totalDuration) };
+        });
 
         setVoicePreviewEnabled(true);
         controller.resetTrigger();
         setStudioNotice(
-          `Voces neuronales Gemini sintetizadas para ${dialogueEvents.length} diálogo(s). Pulsa Reproducir para escucharlas sincronizadas.`
+          `Voces neuronales FER generadas en tu dispositivo para ${dialogueEvents.length} diálogo(s) (${[...usedNames].join(', ')}). ` +
+            'La duración de cada escena se ajustó al audio real.' +
+            (substitutedNames.size
+              ? ` Sin la voz elegida instalada para: ${[...substitutedNames].join(', ')} (se usó otra identidad instalada).`
+              : '')
         );
       } catch (err) {
         setStudioError(
-          err instanceof Error
-            ? err.message
-            : 'No se pudieron sintetizar las voces neuronales con Gemini.'
+          err instanceof Error ? err.message : 'No se pudieron generar las voces neuronales en el dispositivo.'
         );
       } finally {
         setSynthesizingVoices(false);
         setVoiceSynthProgress(null);
       }
-    });
+    })();
   };
 
   const handleOverrideLighting = (lightingMood: CartoonLightingMood) => {
@@ -508,7 +514,7 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
     onRequestAIConsent(async () => {
       setDirectingLoading(true);
       try {
-        const res = await aiClient.generateDreamCartoon({
+        const res = await localIntelligence.generateDreamCartoon({
           dream,
           characters: allCharacters,
           aspectRatio,
@@ -523,7 +529,7 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
         );
       } catch (err) {
         setStudioError(
-          err instanceof Error ? err.message : 'No se pudo generar la dirección 2D con Gemini.'
+          err instanceof Error ? err.message : 'No se pudo generar la dirección 2D local.'
         );
       } finally {
         setDirectingLoading(false);
@@ -780,7 +786,7 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
                           return !v;
                         });
                       }}
-                      title="Activar/silenciar voces (Gemini neuronal si se generaron, o voz local)"
+                      title="Activar/silenciar voces (neuronales FER si se generaron; si no, voz del sistema)"
                       className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs ${
                         voicePreviewEnabled
                           ? 'border-emerald-500/50 bg-emerald-600/20 text-emerald-100'
@@ -802,14 +808,14 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
                       type="button"
                       disabled={synthesizingVoices}
                       onClick={handleSynthesizeNeuralCartoonVoices}
-                      title="Generar voces neuronales reales con Google Gemini 3.8 TTS para los personajes de esta escena"
+                      title="Generar voces neuronales FER en tu dispositivo para los personajes de esta escena"
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-violet-400/50 bg-violet-600/20 px-3 text-xs font-semibold text-violet-100 hover:bg-violet-600/35 disabled:opacity-50"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {synthesizingVoices
                           ? `Voces ${voiceSynthProgress ?? '…'}`
-                          : 'Voces Gemini'}
+                          : 'Voces FER'}
                       </span>
                     </button>
                   </div>
@@ -938,12 +944,12 @@ export const DreamCartoonStudioView: React.FC<DreamCartoonStudioViewProps> = ({
                     </button>
                   </div>
 
-                  {/* Dream to Cartoon (Gemini Film Director) */}
+                  {/* Dream to Cartoon (Local Director) */}
                   <div className="space-y-2.5 border-t border-slate-800 pt-3">
                     <div className="flex items-center gap-1.5">
                       <Sparkles className="h-3.5 w-3.5 text-violet-300" aria-hidden="true" />
                       <h2 className="text-xs font-semibold text-white">
-                        Dream to Cartoon (Director Gemini)
+                        Dream to Cartoon (Director local)
                       </h2>
                     </div>
                     {dreams.length === 0 ? (

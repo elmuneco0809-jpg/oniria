@@ -1,26 +1,27 @@
+/**
+ * ONIRIA voice playback manager (v0.5.3).
+ *
+ * - Neural path: FER Neural Voice Engine (real ONNX/WASM inference on this device, cached locally).
+ * - Optional system-voice path: the browser's Web Speech API. It is always labelled as the device's
+ *   system voice — never as a neural or FER identity.
+ * - Tracks ONE active speaker so lip-sync only drives the actor who is speaking. For neural audio the
+ *   mouth follows the real viseme/amplitude track measured from the generated waveform.
+ * - Nothing here contacts external services.
+ */
 import type { VoiceEmotion, VoiceIdentityProfile } from '../types/oniria';
-import { aiClient } from '../services/aiClient';
+import { ferNeuralVoiceEngine, type EngineSynthesisOutput } from '../engineVoice/core/ferNeuralVoiceEngine';
+import { visemeAt, type VisemeMark } from '../engineVoice/synchronization/visemeSync';
+import type { FerVoiceIdentity } from '../engineVoice/voices/identityCatalog';
 import {
-  buildNeuralStylePrompt,
-  pickDefaultGeminiVoice,
-  type GeminiVoiceName,
+  FER_NEURAL_DISCLOSURE,
+  SYSTEM_VOICE_DISCLOSURE,
+  getFerIdentity,
+  normalizeVoiceProfile,
+  profileToSynthesisParams,
+  synthesizableIdentities,
 } from './voiceCatalog';
 
-export const DEFAULT_VOICE_IDENTITY: VoiceIdentityProfile = {
-  language: 'es-MX',
-  accent: 'Español neutro',
-  rate: 0.96,
-  pitch: 1.0,
-  volume: 0.85,
-  emotion: 'sereno',
-  engine: 'gemini_neural',
-  geminiVoiceName: 'Kore',
-  voiceDesignStyle: '',
-  useVoiceDesign: false,
-  isRealPersonRecreation: false,
-  authorizationConfirmed: false,
-  disclosureLabel: 'Recreación vocal sintética (Gemini Neural TTS / local)',
-};
+export { DEFAULT_VOICE_IDENTITY } from './voiceCatalog';
 
 const EMOTION_MODIFIERS: Record<VoiceEmotion, { rateMul: number; pitchOffset: number }> = {
   neutral: { rateMul: 1.0, pitchOffset: 0 },
@@ -30,7 +31,12 @@ const EMOTION_MODIFIERS: Record<VoiceEmotion, { rateMul: number; pitchOffset: nu
   triste: { rateMul: 0.84, pitchOffset: -0.14 },
   tenso: { rateMul: 1.12, pitchOffset: 0.06 },
   susurro: { rateMul: 0.82, pitchOffset: -0.12 },
+  enojo: { rateMul: 1.1, pitchOffset: 0.04 },
+  sorpresa: { rateMul: 1.06, pitchOffset: 0.12 },
+  cansancio: { rateMul: 0.82, pitchOffset: -0.1 },
 };
+
+export type VoiceEngineUsed = 'fer_neural' | 'local_browser';
 
 export interface ActiveSpeechState {
   utteranceKey: string | null;
@@ -38,97 +44,169 @@ export interface ActiveSpeechState {
   speakerName: string | null;
   text: string;
   isSpeaking: boolean;
-  engineUsed: 'gemini_neural' | 'local_browser';
+  engineUsed: VoiceEngineUsed;
+  identityName: string | null;
   disclosureLabel: string;
   isRealPersonRecreation: boolean;
 }
 
-/**
- * Converts base64 WAV audio returned by Gemini 3.8 TTS directly into a Blob URL.
- * Gemini 3.8 unary TTS already outputs a complete RIFF WAV file — do NOT double-wrap.
- */
-export function base64WavToObjectUrl(audioBase64: string, mimeType = 'audio/wav'): string {
-  const binary = atob(audioBase64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
-  return URL.createObjectURL(blob);
+export interface ResolvedVoiceTarget {
+  requestedIdentityId: string;
+  identity: FerVoiceIdentity;
+  packId: string;
+  /** True when the requested identity is not installed and another installed one was used. */
+  substituted: boolean;
 }
 
-const MAX_CACHED_CLIPS = 24;
+export interface NeuralClip extends EngineSynthesisOutput {
+  identityId: string;
+  identityName: string;
+  substituted: boolean;
+  requestedIdentityId: string;
+}
+
+export class NoNeuralVoiceInstalledError extends Error {
+  constructor() {
+    super(
+      'No hay voces neuronales instaladas. Abre FER Voice Studio e instala un paquete .ferVoice (por ejemplo MATEO o ELENA).'
+    );
+    this.name = 'NoNeuralVoiceInstalledError';
+  }
+}
+
+/** Finds the installed pack for an identity, or a same-gender installed substitute (disclosed). */
+export async function resolveVoiceTarget(requestedIdentityId: string): Promise<ResolvedVoiceTarget> {
+  const packs = await ferNeuralVoiceEngine.listInstalledPacks();
+  const installed = new Set(packs.map((p) => p.id));
+  const requested = getFerIdentity(requestedIdentityId);
+  if (requested?.basePackId && installed.has(requested.basePackId)) {
+    return { requestedIdentityId, identity: requested, packId: requested.basePackId, substituted: false };
+  }
+  const candidates = synthesizableIdentities().filter((v) => v.basePackId && installed.has(v.basePackId));
+  // Prefer light models first (VALENTINA's model is heavy), then same gender.
+  const ordered = candidates.sort((a, b) => {
+    const g = Number(b.gender === requested?.gender) - Number(a.gender === requested?.gender);
+    if (g !== 0) return g;
+    return Number(a.id === 'valentina') - Number(b.id === 'valentina');
+  });
+  const pick = ordered[0];
+  if (!pick || !pick.basePackId) throw new NoNeuralVoiceInstalledError();
+  return { requestedIdentityId, identity: pick, packId: pick.basePackId, substituted: true };
+}
 
 /**
- * Reusable ONIRIA Neural & Local Voice Synthesis Manager.
- * - Connects to server-side Google Gemini 3.8 Neural TTS (`gemini-3.8-flash-lite-tts` & `gemini-3.8-flash-tts`)
- *   with bounded in-memory WAV caching (iPhone 11 memory-safe).
- * - Keeps native Web Speech API as instant offline/local fallback.
- * - Tracks a single active speaker so lip-sync ONLY drives the actor currently speaking.
- * - Never fabricates unauthorized real-person voice clones: enforces explicit disclosure.
+ * Synthesizes a line with the profile's FER identity. Returns the WAV clip, timings and visemes.
+ * Used by the 2D studio and the Night Narrator to generate audio BEFORE final timing.
  */
+export async function synthesizeNeuralClip(params: {
+  text: string;
+  profile?: Partial<VoiceIdentityProfile>;
+  speakerName?: string;
+  ageGroup?: string;
+  emotionOverride?: VoiceEmotion;
+  identityIdOverride?: string;
+  styleOverride?: Parameters<typeof ferNeuralVoiceEngine.synthesize>[1]['style'];
+  speedOverride?: number;
+  sentenceSilence?: number;
+  signal?: AbortSignal;
+  onProgress?: (done: number, total: number) => void;
+}): Promise<NeuralClip> {
+  const prof = normalizeVoiceProfile(params.profile);
+  const p = profileToSynthesisParams({
+    profile: prof,
+    speakerName: params.speakerName,
+    ageGroup: params.ageGroup,
+    emotionOverride: params.emotionOverride,
+  });
+  const target = await resolveVoiceTarget(params.identityIdOverride ?? p.identityId);
+  const out = await ferNeuralVoiceEngine.synthesize(
+    target.packId,
+    {
+      text: params.text,
+      voiceId: target.packId,
+      dialect: p.dialect,
+      speed: params.speedOverride ?? p.speed,
+      style: params.styleOverride ?? p.style,
+      sentenceSilence: params.sentenceSilence,
+      post: p.pitchSemitones ? { pitchSemitones: p.pitchSemitones } : undefined,
+      lexicon: prof.pronunciations,
+    },
+    {
+      signal: params.signal,
+      onProgress: params.onProgress
+        ? (pr) => params.onProgress!(pr.sentenceIndex + 1, pr.sentenceCount)
+        : undefined,
+    }
+  );
+  return {
+    ...out,
+    identityId: target.identity.id,
+    identityName: target.identity.name,
+    substituted: target.substituted,
+    requestedIdentityId: target.requestedIdentityId,
+  };
+}
+
+const IDLE_STATE: ActiveSpeechState = {
+  utteranceKey: null,
+  speakerActorId: null,
+  speakerName: null,
+  text: '',
+  isSpeaking: false,
+  engineUsed: 'fer_neural',
+  identityName: null,
+  disclosureLabel: FER_NEURAL_DISCLOSURE,
+  isRealPersonRecreation: false,
+};
+
 class OniriaVoiceEngine {
   private currentKey: string | null = null;
   private activeAudio: HTMLAudioElement | null = null;
+  private activeVisemes: VisemeMark[] = [];
   private pendingAbort: AbortController | null = null;
-  private clipCache = new Map<string, string>();
-  private activeState: ActiveSpeechState = {
-    utteranceKey: null,
-    speakerActorId: null,
-    speakerName: null,
-    text: '',
-    isSpeaking: false,
-    engineUsed: 'local_browser',
-    disclosureLabel: DEFAULT_VOICE_IDENTITY.disclosureLabel ?? 'Recreación vocal sintética',
-    isRealPersonRecreation: false,
-  };
+  private activeState: ActiveSpeechState = { ...IDLE_STATE };
   private speechStartedAt = 0;
 
+  /** Web Speech availability (system voice). */
   public isSupported(): boolean {
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
+  }
+
+  public isNeuralSupported(): boolean {
+    return ferNeuralVoiceEngine.isSupported();
   }
 
   public getActiveState(): ActiveSpeechState {
     return { ...this.activeState };
   }
 
-  private putCache(cacheKey: string, blobUrl: string): void {
-    if (this.clipCache.has(cacheKey)) {
-      const old = this.clipCache.get(cacheKey);
-      if (old && old !== blobUrl) URL.revokeObjectURL(old);
-      this.clipCache.delete(cacheKey);
-    }
-    this.clipCache.set(cacheKey, blobUrl);
-    if (this.clipCache.size > MAX_CACHED_CLIPS) {
-      const oldestKey = this.clipCache.keys().next().value;
-      if (oldestKey) {
-        const oldestUrl = this.clipCache.get(oldestKey);
-        if (oldestUrl) URL.revokeObjectURL(oldestUrl);
-        this.clipCache.delete(oldestKey);
-      }
-    }
-  }
-
+  /** Kept for API compatibility: neural audio is cached in IndexedDB by the FER engine. */
   public clearCache(): void {
-    for (const url of this.clipCache.values()) {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // ignore
-      }
-    }
-    this.clipCache.clear();
+    void ferNeuralVoiceEngine.clearAudioCache().catch(() => undefined);
   }
 
+  /**
+   * Mouth opening (0..1) for an actor. Only the active speaker moves.
+   * Neural audio → real amplitude/viseme track. System voice → estimated rhythm (no audio access).
+   */
   public getMouthOpenLevel(actorId: string, nowMs = Date.now()): number {
-    if (!this.activeState.isSpeaking || this.activeState.speakerActorId !== actorId) {
-      return 0;
+    if (!this.activeState.isSpeaking || this.activeState.speakerActorId !== actorId) return 0;
+    if (this.activeAudio && this.activeVisemes.length) {
+      const mark = visemeAt(this.activeVisemes, this.activeAudio.currentTime);
+      if (!mark || mark.viseme === 'rest') return 0;
+      return Math.max(0.12, Math.min(1, mark.intensity));
     }
     const elapsed = (nowMs - this.speechStartedAt) / 1000;
-    const syllable =
-      Math.abs(Math.sin(elapsed * 14.5)) * 0.65 + Math.abs(Math.sin(elapsed * 8.2)) * 0.35;
+    const syllable = Math.abs(Math.sin(elapsed * 14.5)) * 0.65 + Math.abs(Math.sin(elapsed * 8.2)) * 0.35;
     const phrasePause = Math.sin(elapsed * 2.1) > -0.68 ? 1 : 0.15;
     return Math.min(1, syllable * phrasePause);
+  }
+
+  /** Current viseme for the active neural speaker (2D/3D rigs that support visemes). */
+  public getActiveViseme(actorId: string): VisemeMark['viseme'] {
+    if (!this.activeState.isSpeaking || this.activeState.speakerActorId !== actorId) return 'rest';
+    if (!this.activeAudio || !this.activeVisemes.length) return 'rest';
+    return visemeAt(this.activeVisemes, this.activeAudio.currentTime)?.viseme ?? 'rest';
   }
 
   public stop(): void {
@@ -141,21 +219,15 @@ class OniriaVoiceEngine {
       try {
         this.activeAudio.pause();
         this.activeAudio.currentTime = 0;
+        const src = this.activeAudio.src;
+        if (src.startsWith('blob:')) URL.revokeObjectURL(src);
       } catch {
         // ignore
       }
       this.activeAudio = null;
     }
-    this.activeState = {
-      utteranceKey: null,
-      speakerActorId: null,
-      speakerName: null,
-      text: '',
-      isSpeaking: false,
-      engineUsed: 'local_browser',
-      disclosureLabel: DEFAULT_VOICE_IDENTITY.disclosureLabel ?? 'Recreación vocal sintética',
-      isRealPersonRecreation: false,
-    };
+    this.activeVisemes = [];
+    this.activeState = { ...IDLE_STATE };
     if (this.isSupported()) {
       try {
         window.speechSynthesis.cancel();
@@ -165,23 +237,20 @@ class OniriaVoiceEngine {
     }
   }
 
-  private buildDisclosure(prof: VoiceIdentityProfile, isNeural: boolean): string {
+  private buildDisclosure(prof: VoiceIdentityProfile, engine: VoiceEngineUsed, identityName?: string, substituted?: boolean): string {
+    const base =
+      engine === 'fer_neural'
+        ? `Voz neuronal sintética${identityName ? ` ${identityName}` : ''} · FER Neural Voice Engine${substituted ? ' (sustituta: la identidad elegida no está instalada)' : ''}`
+        : SYSTEM_VOICE_DISCLOSURE;
     if (prof.isRealPersonRecreation) {
       return prof.authorizationConfirmed
-        ? isNeural
-          ? 'Recreación vocal neuronal autorizada (Gemini TTS · no es una grabación real)'
-          : 'Recreación vocal sintética autorizada (no es una grabación real)'
-        : 'Voz sintética genérica (sin autorización para imitar a una persona real)';
+        ? `${base} · recreación autorizada, no es una grabación real`
+        : `${base} · voz genérica (sin autorización para imitar a una persona real)`;
     }
-    if (isNeural) {
-      return 'Voz neuronal generada con Gemini TTS (recreación sintética)';
-    }
-    return prof.disclosureLabel || 'Recreación vocal sintética local';
+    return base;
   }
 
-  /**
-   * Synchronous local Web Speech API playback (offline-ready fallback).
-   */
+  /** System voice (Web Speech). Explicitly NOT neural. */
   public speakDialogue(params: {
     utteranceKey: string;
     speakerActorId: string;
@@ -196,13 +265,9 @@ class OniriaVoiceEngine {
     if (!cleanText) return;
     if (this.currentKey === params.utteranceKey) return;
 
-    const prof: VoiceIdentityProfile = {
-      ...DEFAULT_VOICE_IDENTITY,
-      ...(params.profile ?? {}),
-    };
+    const prof = normalizeVoiceProfile(params.profile);
     const emotion = params.emotionOverride ?? prof.emotion ?? 'neutral';
     const mod = EMOTION_MODIFIERS[emotion] ?? EMOTION_MODIFIERS.neutral;
-    const disclosure = this.buildDisclosure(prof, false);
 
     this.stop();
     this.currentKey = params.utteranceKey;
@@ -214,7 +279,8 @@ class OniriaVoiceEngine {
       text: cleanText,
       isSpeaking: true,
       engineUsed: 'local_browser',
-      disclosureLabel: disclosure,
+      identityName: null,
+      disclosureLabel: this.buildDisclosure(prof, 'local_browser'),
       isRealPersonRecreation: Boolean(prof.isRealPersonRecreation),
     };
 
@@ -222,10 +288,7 @@ class OniriaVoiceEngine {
       0,
       Math.min(1, prof.volume * (params.channelVolume ?? 0.85) * (params.distanceAttenuation ?? 1))
     );
-
-    if (!this.isSupported() || effectiveVolume <= 0.01) {
-      return;
-    }
+    if (!this.isSupported() || effectiveVolume <= 0.01) return;
 
     try {
       window.speechSynthesis.cancel();
@@ -234,33 +297,27 @@ class OniriaVoiceEngine {
       utterance.rate = Math.max(0.55, Math.min(1.65, prof.rate * mod.rateMul));
       utterance.pitch = Math.max(0.5, Math.min(1.65, prof.pitch + mod.pitchOffset));
       utterance.volume = effectiveVolume;
-
       const voices = window.speechSynthesis.getVoices();
       const langPrefix = (prof.language || 'es').slice(0, 2).toLowerCase();
       const matched =
         voices.find((v) => v.lang.toLowerCase() === (prof.language || '').toLowerCase()) ||
         voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
       if (matched) utterance.voice = matched;
-
-      utterance.onend = () => {
-        if (this.currentKey === params.utteranceKey) {
-          this.activeState = { ...this.activeState, isSpeaking: false };
-        }
+      const done = () => {
+        if (this.currentKey === params.utteranceKey) this.activeState = { ...this.activeState, isSpeaking: false };
       };
-      utterance.onerror = () => {
-        if (this.currentKey === params.utteranceKey) {
-          this.activeState = { ...this.activeState, isSpeaking: false };
-        }
-      };
-
+      utterance.onend = done;
+      utterance.onerror = done;
       window.speechSynthesis.speak(utterance);
     } catch {
-      // Fallback: subtitle + lip-sync remains driven by timeline event window
+      // Subtitles + lip-sync stay driven by the timeline event window.
     }
   }
 
   /**
-   * Real Google Gemini 3.8 Neural TTS playback with WAV caching and optional local fallback.
+   * Neural playback with the FER Neural Voice Engine (generated on this device and cached).
+   * When `fallbackToLocal` is true and no neural voice can be used, the system voice is used and
+   * the state is labelled accordingly.
    */
   public async speakDialogueNeural(params: {
     utteranceKey: string;
@@ -272,27 +329,10 @@ class OniriaVoiceEngine {
     channelVolume?: number;
     distanceAttenuation?: number;
     fallbackToLocal?: boolean;
-  }): Promise<{ modelUsed: string; voiceName: GeminiVoiceName; fromCache: boolean }> {
+  }): Promise<{ engineUsed: VoiceEngineUsed; identityName: string | null; fromCache: boolean; substituted: boolean }> {
     const cleanText = params.text.trim();
-    if (!cleanText) {
-      throw new Error('No hay texto para sintetizar.');
-    }
-
-    const prof: VoiceIdentityProfile = {
-      ...DEFAULT_VOICE_IDENTITY,
-      ...(params.profile ?? {}),
-    };
-
-    const voiceName: GeminiVoiceName =
-      prof.geminiVoiceName || pickDefaultGeminiVoice(params.speakerName);
-    const stylePrompt = buildNeuralStylePrompt({
-      profile: prof,
-      emotionOverride: params.emotionOverride,
-      speakerName: params.speakerName,
-    });
-    const useDesign = Boolean(prof.useVoiceDesign || (prof.voiceDesignStyle && prof.voiceDesignStyle.trim()));
-    const cacheKey = `${voiceName}|${useDesign ? 'design' : 'fast'}|${stylePrompt}|${cleanText}`;
-
+    if (!cleanText) throw new Error('No hay texto para sintetizar.');
+    const prof = normalizeVoiceProfile(params.profile);
     const effectiveVolume = Math.max(
       0,
       Math.min(1, prof.volume * (params.channelVolume ?? 0.9) * (params.distanceAttenuation ?? 1))
@@ -304,41 +344,21 @@ class OniriaVoiceEngine {
     this.pendingAbort = abortCtrl;
 
     try {
-      let audioUrl = this.clipCache.get(cacheKey);
-      let modelUsed = useDesign ? 'gemini-3.8-flash-tts' : 'gemini-3.8-flash-lite-tts';
-      let fromCache = Boolean(audioUrl);
-
-      if (!audioUrl) {
-        const res = await aiClient.synthesizeVoice(
-          {
-            text: cleanText,
-            voiceName,
-            stylePrompt,
-            emotion: params.emotionOverride ?? prof.emotion,
-            language: prof.language,
-            rate: prof.rate,
-            pitch: prof.pitch,
-            mode: useDesign ? 'design' : 'fast',
-            useVoiceDesign: useDesign,
-          },
-          abortCtrl.signal
-        );
-        if (this.currentKey !== params.utteranceKey) {
-          return { modelUsed: res.modelUsed, voiceName: res.voiceName, fromCache: false };
-        }
-        audioUrl = base64WavToObjectUrl(res.audioBase64, res.mimeType);
-        this.putCache(cacheKey, audioUrl);
-        modelUsed = res.modelUsed;
-        fromCache = false;
-      }
-
+      const clip = await synthesizeNeuralClip({
+        text: cleanText,
+        profile: prof,
+        speakerName: params.speakerName,
+        emotionOverride: params.emotionOverride,
+        signal: abortCtrl.signal,
+      });
       if (this.currentKey !== params.utteranceKey) {
-        return { modelUsed, voiceName, fromCache };
+        URL.revokeObjectURL(clip.url);
+        return { engineUsed: 'fer_neural', identityName: clip.identityName, fromCache: clip.fromCache, substituted: clip.substituted };
       }
-
-      const audio = new Audio(audioUrl);
+      const audio = new Audio(clip.url);
       audio.volume = effectiveVolume;
       this.activeAudio = audio;
+      this.activeVisemes = clip.visemes;
       this.speechStartedAt = Date.now();
       this.activeState = {
         utteranceKey: params.utteranceKey,
@@ -346,44 +366,41 @@ class OniriaVoiceEngine {
         speakerName: params.speakerName,
         text: cleanText,
         isSpeaking: true,
-        engineUsed: 'gemini_neural',
-        disclosureLabel: this.buildDisclosure(prof, true),
+        engineUsed: 'fer_neural',
+        identityName: clip.identityName,
+        disclosureLabel: this.buildDisclosure(prof, 'fer_neural', clip.identityName, clip.substituted),
         isRealPersonRecreation: Boolean(prof.isRealPersonRecreation),
       };
-
-      audio.onended = () => {
+      const finish = () => {
         if (this.currentKey === params.utteranceKey) {
           this.activeState = { ...this.activeState, isSpeaking: false };
           this.activeAudio = null;
+          this.activeVisemes = [];
+          URL.revokeObjectURL(clip.url);
         }
       };
-      audio.onerror = () => {
-        if (this.currentKey === params.utteranceKey) {
-          this.activeState = { ...this.activeState, isSpeaking: false };
-          this.activeAudio = null;
-        }
-      };
-
+      audio.onended = finish;
+      audio.onerror = finish;
       await audio.play();
-      return { modelUsed, voiceName, fromCache };
+      return { engineUsed: 'fer_neural', identityName: clip.identityName, fromCache: clip.fromCache, substituted: clip.substituted };
     } catch (err) {
-      if (abortCtrl.signal.aborted) {
-        return { modelUsed: 'aborted', voiceName, fromCache: false };
+      if (abortCtrl.signal.aborted || (err as Error)?.name === 'AbortError' || (err as Error)?.name === 'SynthesisCancelledError') {
+        return { engineUsed: 'fer_neural', identityName: null, fromCache: false, substituted: false };
       }
       if (params.fallbackToLocal) {
+        this.currentKey = null;
         this.speakDialogue(params);
-        return { modelUsed: 'local_browser', voiceName, fromCache: false };
+        return { engineUsed: 'local_browser', identityName: null, fromCache: false, substituted: false };
       }
       throw err;
     } finally {
-      if (this.pendingAbort === abortCtrl) {
-        this.pendingAbort = null;
-      }
+      if (this.pendingAbort === abortCtrl) this.pendingAbort = null;
     }
   }
 
+  /** System-voice preview (explicitly labelled as not neural). */
   public previewVoice(profile: VoiceIdentityProfile, sampleName: string): void {
-    const sampleText = `Hola, soy ${sampleName || 'un personaje de tu archivo onírico'}. Esta es una voz sintética de prueba.`;
+    const sampleText = `Hola, soy ${sampleName || 'un personaje de tu archivo onírico'}. Esta es la voz del sistema de tu dispositivo.`;
     this.stop();
     this.speakDialogue({
       utteranceKey: `preview_${Date.now()}`,
@@ -400,7 +417,7 @@ class OniriaVoiceEngine {
     profile: VoiceIdentityProfile,
     sampleName: string,
     customSampleText?: string
-  ): Promise<{ modelUsed: string; voiceName: GeminiVoiceName; fromCache: boolean }> {
+  ): Promise<{ engineUsed: VoiceEngineUsed; identityName: string | null; fromCache: boolean; substituted: boolean }> {
     const sampleText =
       customSampleText?.trim() ||
       `Hola, soy ${sampleName || 'un personaje de tu archivo onírico'}. Así suena mi voz neuronal en Oniria.`;

@@ -30,7 +30,8 @@ import type {
 } from '../types/oniria';
 import { buildBackupPayload, validateBackupPayload } from '../utils/dreamLogic';
 import { getGraphicsProfileConfig } from '../utils/experienceLogic';
-import { aiClient, type AIStatusResponse, type VoiceStatusResponse } from '../services/aiClient';
+import { localIntelligence, LOCAL_INTELLIGENCE_NOTICE, type AIStatusResponse } from '../services/localIntelligence';
+import { ferNeuralVoiceEngine } from '../engineVoice/core/ferNeuralVoiceEngine';
 
 interface PrivacyBackupViewProps {
   dreams: DreamRecord[];
@@ -93,7 +94,7 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
   onClearAllData,
 }) => {
   const [aiStatus, setAiStatus] = useState<AIStatusResponse | null>(null);
-  const [voiceStatus, setVoiceStatus] = useState<VoiceStatusResponse | null>(null);
+  const [installedVoiceCount, setInstalledVoiceCount] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -121,19 +122,15 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
   );
 
   useEffect(() => {
-    if (!isOnline) {
-      setAiStatus(null);
-      return;
-    }
-    aiClient
+    localIntelligence
       .getStatus()
       .then(setAiStatus)
       .catch(() => setAiStatus(null));
-    aiClient
-      .getVoiceStatus()
-      .then(setVoiceStatus)
-      .catch(() => setVoiceStatus(null));
-  }, [isOnline]);
+    ferNeuralVoiceEngine
+      .listInstalledPacks()
+      .then((packs) => setInstalledVoiceCount(packs.length))
+      .catch(() => setInstalledVoiceCount(0));
+  }, []);
 
   const totalPhotos =
     dreams.reduce((acc, d) => acc + d.referenceImages.length, 0) +
@@ -521,63 +518,38 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
           </div>
         </div>
 
-        {/* AI Privacy & External Service Transparency */}
+        {/* v0.5.3 Independence: privacy & local processing transparency */}
         <div className="rounded-2xl border border-slate-700/35 oniria-glass p-5 space-y-4">
           <div className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-emerald-300" aria-hidden="true" />
             <h2 className="font-editorial text-2xl font-semibold text-white">
-              Privacidad e IA (Gemini)
+              Privacidad e independencia
             </h2>
           </div>
 
           <div className="space-y-2 text-xs leading-relaxed text-slate-300">
             <p>
               Estado:{' '}
-              {!isOnline ? (
-                <span className="inline-flex items-center gap-1 font-medium text-amber-300">
-                  <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                  Sin conexión (Gemini requiere red; tu archivo local opera offline)
-                </span>
-              ) : aiStatus?.configured ? (
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-300">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Conectado ({aiStatus.model})
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 font-medium text-amber-300">
-                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                  Pendiente de clave en el entorno del servidor
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {aiStatus ? aiStatus.provider : 'ONIRIA Local Intelligence'} · {isOnline ? 'en línea' : 'sin conexión'}{' '}
+                (no cambia nada: todo se procesa en tu dispositivo)
+              </span>
             </p>
-            <p className="text-slate-400">
-              Las claves residen solo en el servidor. Nunca se envía texto sin tu autorización
-              explícita y jamás se modifica tu relato original.
+            <p className="text-slate-400">{LOCAL_INTELLIGENCE_NOTICE}</p>
+            <p className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200">
+              Sin claves API, sin suscripciones y sin servidores de inferencia externos. Tu relato original nunca se
+              modifica automáticamente.
             </p>
-            {aiStatus?.protocolLoaded && (
-              <p className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200">
-                Protocolo permanente activo: <strong>DREAM_PROCESSING_PROTOCOL.md</strong> (v
-                {aiStatus.protocolVersion ?? '0.5.1'})
-              </p>
-            )}
             <p className="rounded-lg border border-slate-800 bg-[#06070d]/70 p-2.5 text-[11px] text-slate-300">
-              <strong className="text-violet-200">Motor de voz neuronal:</strong>{' '}
-              {voiceStatus
-                ? `${voiceStatus.provider}${voiceStatus.supportsVoiceDesign ? ' · Diseño de voz y diálogo dual activos' : ''}. ${voiceStatus.disclosure}`
-                : 'Google Gemini Neural TTS + respaldo local Web Speech API. Los diálogos se etiquetan siempre como recreación vocal sintética.'}
+              <strong className="text-violet-200">FER Neural Voice Engine:</strong>{' '}
+              {installedVoiceCount === null
+                ? 'Consultando voces instaladas…'
+                : installedVoiceCount === 0
+                  ? 'Ninguna voz neuronal instalada todavía. Instálalas desde FER Voice Studio (archivos .ferVoice).'
+                  : `${installedVoiceCount} voz(es) neuronal(es) instalada(s) en este dispositivo. La síntesis funciona sin internet.`}{' '}
+              Todas las voces se etiquetan como voz sintética.
             </p>
-          </div>
-
-          <div className="border-t border-slate-800/70 pt-3">
-            <label className="flex items-center justify-between gap-4 text-xs text-slate-200">
-              <span>Autorizar envío puntual a Gemini cuando yo lo solicite</span>
-              <input
-                type="checkbox"
-                checked={settings.aiConsentGranted}
-                onChange={(e) => onUpdateSettings({ aiConsentGranted: e.target.checked })}
-                className="h-4 w-4 accent-emerald-500"
-              />
-            </label>
           </div>
         </div>
       </section>

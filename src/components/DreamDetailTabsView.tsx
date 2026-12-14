@@ -429,6 +429,21 @@ export const DreamDetailTabsView: React.FC<DreamDetailTabsViewProps> = ({
                 ))}
               </div>
             )}
+
+            {/* v0.5.3 original voice notes (stored only on this device) */}
+            {dream.voiceNotes && dream.voiceNotes.length > 0 && (
+              <div className="space-y-2 pt-2">
+                {dream.voiceNotes.map((note) => (
+                  <div key={note.id} className="rounded-xl border border-violet-500/20 bg-slate-950/60 p-2">
+                    <p className="text-[11px] text-slate-400 mb-1">
+                      Nota de voz original · {note.name}
+                      {typeof note.durationSec === 'number' ? ` · ${note.durationSec.toFixed(1)} s` : ''}
+                    </p>
+                    <audio controls preload="none" src={note.dataUrl} className="w-full h-9" />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Non-suggestive recall questions + dated extension box */}
@@ -495,7 +510,7 @@ export const DreamDetailTabsView: React.FC<DreamDetailTabsViewProps> = ({
 
           {linkedMemories.length === 0 ? (
             <p className="text-xs text-slate-400">
-              Aún no hay fichas de la Biblioteca vinculadas a este sueño. Puedes vincularlas desde «Editar ficha» o al procesar con Gemini.
+              Aún no hay fichas de la Biblioteca vinculadas a este sueño. Puedes vincularlas desde «Editar ficha» o al procesar el sueño en tu dispositivo.
             </p>
           ) : (
             <div className="grid sm:grid-cols-2 gap-3">

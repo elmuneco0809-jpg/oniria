@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Film, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { DreamFusionProject, DreamRecord } from '../types/oniria';
-import { aiClient } from '../services/aiClient';
+import { localIntelligence } from '../services/localIntelligence';
 import { createDreamFusionProject } from '../utils/dreamIntelligence';
 import { ProvenanceLabel } from './ProvenanceLabel';
 
@@ -62,7 +62,7 @@ export const DreamFusionView: React.FC<DreamFusionViewProps> = ({
       setLoadingAI(true);
       setErrorMsg(null);
       try {
-        const res = await aiClient.generateDreamFusion({
+        const res = await localIntelligence.generateDreamFusion({
           dreams: selectedDreams.map((d) => ({
             title: d.title,
             date: d.date,

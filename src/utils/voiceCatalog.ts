@@ -1,351 +1,230 @@
+/**
+ * ONIRIA voice catalog (v0.5.3) — maps character voice profiles to FER Neural Voice Engine identities.
+ *
+ * - Everything here is pure and runs offline. There are no external voices or providers.
+ * - Old v0.5.2 profiles that stored a Gemini voice name are migrated on read (never rewritten
+ *   destructively): Kore/Zephyr → ELENA, Puck/Charon/Fenrir → MATEO.
+ * - Only identities that have a real neural model pack can be chosen for synthesis; pending
+ *   identities (no model yet) are listed by the FER Voice Studio with their reason.
+ */
 import type { ApparentAgeGroup, VoiceEmotion, VoiceIdentityProfile } from '../types/oniria';
+import type { PerformanceStyle, VoiceGender } from '../engineVoice/core/types';
+import type { SpanishDialect } from '../engineVoice/normalization/spanishNormalizer';
+import { FER_VOICE_IDENTITIES, type FerVoiceIdentity } from '../engineVoice/voices/identityCatalog';
 
-export type GeminiVoiceName = 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
+export type LegacyGeminiVoiceName = 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
 
-export const TTS_FAST_MODEL = 'gemini-3.8-flash-lite-tts';
-export const TTS_DESIGN_MODEL = 'gemini-3.8-flash-tts';
+/** Read-only migration table for profiles saved by ONIRIA v0.5.2. */
+export const LEGACY_GEMINI_TO_FER: Record<LegacyGeminiVoiceName, string> = {
+  Kore: 'elena',
+  Zephyr: 'elena',
+  Puck: 'mateo',
+  Charon: 'mateo',
+  Fenrir: 'mateo',
+};
 
-export const GEMINI_VOICE_NAMES: readonly GeminiVoiceName[] = [
-  'Kore',
-  'Puck',
-  'Charon',
-  'Fenrir',
-  'Zephyr',
-] as const;
+export const EMOTION_TO_STYLE: Record<VoiceEmotion, PerformanceStyle> = {
+  neutral: 'conversacion',
+  sereno: 'narracion_tranquila',
+  nostalgico: 'nostalgia',
+  alegre: 'alegria',
+  triste: 'tristeza',
+  tenso: 'miedo',
+  susurro: 'susurro',
+  enojo: 'enojo',
+  sorpresa: 'sorpresa',
+  cansancio: 'cansancio',
+};
 
-export interface GeminiVoiceOption {
-  id: GeminiVoiceName;
-  label: string;
-  timbre: string;
-  description: string;
-  recommendedFor: string;
+export const VOICE_EMOTION_OPTIONS: Array<{ id: VoiceEmotion; label: string }> = [
+  { id: 'sereno', label: 'Narración tranquila' },
+  { id: 'neutral', label: 'Conversación' },
+  { id: 'susurro', label: 'Susurro' },
+  { id: 'alegre', label: 'Alegría' },
+  { id: 'triste', label: 'Tristeza' },
+  { id: 'tenso', label: 'Miedo / tensión' },
+  { id: 'enojo', label: 'Enojo' },
+  { id: 'sorpresa', label: 'Sorpresa' },
+  { id: 'cansancio', label: 'Cansancio' },
+  { id: 'nostalgico', label: 'Nostalgia' },
+];
+
+/** Maps free-form expression hints (2D/3D directors) to a profile emotion. */
+const EXPRESSION_HINTS: Record<string, VoiceEmotion> = {
+  neutral: 'neutral',
+  calma: 'sereno',
+  alegria: 'alegre',
+  feliz: 'alegre',
+  sorpresa: 'sorpresa',
+  tristeza: 'triste',
+  miedo: 'tenso',
+  tension: 'tenso',
+  enojo: 'enojo',
+  nostalgia: 'nostalgico',
+  cansancio: 'cansancio',
+  susurro: 'susurro',
+};
+
+export function emotionFromHint(hint?: string | null): VoiceEmotion | undefined {
+  if (!hint) return undefined;
+  return EXPRESSION_HINTS[hint.toLowerCase()] ?? (hint in EMOTION_TO_STYLE ? (hint as VoiceEmotion) : undefined);
 }
 
-export const GEMINI_NEURAL_VOICES: readonly GeminiVoiceOption[] = [
-  {
-    id: 'Kore',
-    label: 'Kore · Cálida y firme',
-    timbre: 'Femenina clara',
-    description: 'Voz equilibrada, expresiva y natural para narración o personajes cercanos.',
-    recommendedFor: 'Narración cálida, hermana, protagonista serena',
-  },
-  {
-    id: 'Zephyr',
-    label: 'Zephyr · Suave y etérea',
-    timbre: 'Femenina suave',
-    description: 'Timbre ligero, melódico y relajante ideal para atmósferas nocturnas.',
-    recommendedFor: 'Narrador nocturno, recuerdos nostálgicos, susurros',
-  },
-  {
-    id: 'Puck',
-    label: 'Puck · Juvenil y dinámica',
-    timbre: 'Masculina ágil',
-    description: 'Voz expresiva, espontánea y ágil con excelente naturalidad conversacional.',
-    recommendedFor: 'Protagonista joven, diálogos cotidianos, humor',
-  },
-  {
-    id: 'Charon',
-    label: 'Charon · Serena y profunda',
-    timbre: 'Masculina grave',
-    description: 'Voz pausada, cinematográfica y envolvente con gran presencia narrativa.',
-    recommendedFor: 'Narrador cinematográfico, figuras sabias, misterio',
-  },
-  {
-    id: 'Fenrir',
-    label: 'Fenrir · Intensa y resonante',
-    timbre: 'Masculina enérgica',
-    description: 'Voz con carácter marcado, contundente y dramática para escenas intensas.',
-    recommendedFor: 'Tensión dramática, personajes imponentes, exclamaciones',
-  },
-] as const;
+export function emotionToStyle(emotion?: VoiceEmotion | string | null): PerformanceStyle {
+  if (emotion && emotion in EMOTION_TO_STYLE) return EMOTION_TO_STYLE[emotion as VoiceEmotion];
+  return 'conversacion';
+}
+
+export function isLegacyGeminiVoiceName(value: unknown): value is LegacyGeminiVoiceName {
+  return typeof value === 'string' && value in LEGACY_GEMINI_TO_FER;
+}
+
+export function getFerIdentity(id?: string | null): FerVoiceIdentity | undefined {
+  if (!id) return undefined;
+  return FER_VOICE_IDENTITIES.find((v) => v.id === id);
+}
+
+/** Identities backed by a real model pack (installed or not). */
+export function synthesizableIdentities(): FerVoiceIdentity[] {
+  return FER_VOICE_IDENTITIES.filter((v) => Boolean(v.basePackId));
+}
+
+const FEMININE_CUES =
+  /(hermana|mamá|mama|madre|abuela|tía|tia|prima|hija|esposa|novia|amiga|mujer|chica|niña|señora|doña|valeria|elena|sofia|sofía|maría|maria|lucía|lucia|valentina|ana\b)/;
+const MASCULINE_CUES =
+  /(hermano|papá|papa|padre|abuelo|tío|tio|primo|hijo|esposo|novio|amigo|hombre|chico|niño|señor|don\b|jefe|cocinero|vendedor|empleado|oficial|narrador|guardián|guardian)/;
+
+export function guessGenderFromName(name: string, roleHint?: string): VoiceGender | null {
+  const normalized = `${name} ${roleHint ?? ''}`.toLowerCase();
+  if (FEMININE_CUES.test(normalized)) return 'feminine';
+  if (MASCULINE_CUES.test(normalized)) return 'masculine';
+  return null;
+}
+
+/**
+ * Picks a consistent default FER identity for a character without an explicit choice.
+ * Only identities with a real model are considered; the caller resolves installation.
+ */
+export function pickDefaultFerIdentity(
+  name: string,
+  _ageGroup?: ApparentAgeGroup | string,
+  roleHint?: string
+): string {
+  const gender = guessGenderFromName(name, roleHint);
+  if (gender === 'feminine') return 'elena';
+  if (gender === 'masculine') return 'mateo';
+  const normalized = `${name} ${roleHint ?? ''}`.toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < normalized.length; i++) hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0;
+  return hash % 2 === 0 ? 'mateo' : 'elena';
+}
+
+/** Resolves which FER identity a profile wants, migrating legacy Gemini names. */
+export function resolveProfileIdentityId(
+  profile: Partial<VoiceIdentityProfile> | undefined,
+  speakerName = '',
+  ageGroup?: ApparentAgeGroup | string
+): string {
+  if (profile?.ferVoiceId && getFerIdentity(profile.ferVoiceId)) return profile.ferVoiceId;
+  if (isLegacyGeminiVoiceName(profile?.geminiVoiceName)) return LEGACY_GEMINI_TO_FER[profile.geminiVoiceName];
+  return pickDefaultFerIdentity(speakerName, ageGroup);
+}
+
+export function languageToDialect(language?: string, accent?: string): SpanishDialect {
+  const acc = (accent ?? '').toLowerCase();
+  if (/michoac|purépecha|purepecha|morelia|uruapan|pátzcuaro|patzcuaro/.test(acc)) return 'es_MX_michoacan';
+  const lang = (language ?? '').toLowerCase();
+  if (lang.startsWith('es-ar') || /argentin|rioplat/.test(acc)) return 'es_AR';
+  if (lang.startsWith('es-co') || /colombia/.test(acc)) return 'es_CO';
+  if (lang.startsWith('es-mx') || /mexic/.test(acc)) return 'es_MX';
+  return 'es_419';
+}
+
+/** Converts the legacy 0.5–1.65 pitch multiplier to semitones (post effect, clamped ±6). */
+export function pitchToSemitones(pitch?: number): number {
+  if (typeof pitch !== 'number' || !Number.isFinite(pitch) || pitch <= 0) return 0;
+  const st = 12 * Math.log2(pitch);
+  return Math.max(-6, Math.min(6, Math.round(st * 10) / 10));
+}
+
+export interface ProfileSynthesisParams {
+  identityId: string;
+  dialect: SpanishDialect;
+  speed: number;
+  style: PerformanceStyle;
+  pitchSemitones: number;
+}
+
+export function profileToSynthesisParams(params: {
+  profile?: Partial<VoiceIdentityProfile>;
+  speakerName?: string;
+  ageGroup?: ApparentAgeGroup | string;
+  emotionOverride?: VoiceEmotion;
+}): ProfileSynthesisParams {
+  const identityId = resolveProfileIdentityId(params.profile, params.speakerName, params.ageGroup);
+  const identity = getFerIdentity(identityId);
+  const emotion = params.emotionOverride ?? params.profile?.emotion;
+  const style = (params.profile?.ferStyle as PerformanceStyle | undefined) && !params.emotionOverride
+    ? (params.profile!.ferStyle as PerformanceStyle)
+    : emotion
+      ? emotionToStyle(emotion)
+      : identity?.defaultStyle ?? 'conversacion';
+  const rate = typeof params.profile?.rate === 'number' ? params.profile.rate : 1;
+  return {
+    identityId,
+    dialect: params.profile?.dialect
+      ? (params.profile.dialect as SpanishDialect)
+      : params.profile?.language || params.profile?.accent
+        ? languageToDialect(params.profile?.language, params.profile?.accent)
+        : identity?.dialect ?? 'es_MX',
+    speed: Math.max(0.5, Math.min(2, rate * (identity?.speed ?? 1))),
+    style,
+    pitchSemitones: pitchToSemitones(params.profile?.pitch) + (identity?.pitchSemitones ?? 0),
+  };
+}
 
 export interface NarratorVoiceStylePreset {
   id: string;
   label: string;
-  defaultVoice: GeminiVoiceName;
-  stylePrompt: string;
+  identityId: string;
+  style: PerformanceStyle;
+  speed: number;
 }
 
 export const NARRATOR_VOICE_STYLES: readonly NarratorVoiceStylePreset[] = [
-  {
-    id: 'nocturno_intimo',
-    label: 'Susurro nocturno relajante',
-    defaultVoice: 'Zephyr',
-    stylePrompt:
-      'Habla en español latinoamericano suave, pausado, cálido y reconfortante, como un cuento nocturno para descansar con calma y respiración serena.',
-  },
-  {
-    id: 'cinematografico',
-    label: 'Narrador cinematográfico',
-    defaultVoice: 'Charon',
-    stylePrompt:
-      'Habla en español natural con dicción cinematográfica, tono profundo, ritmo pausado e inmersivo, cuidando las pausas dramáticas.',
-  },
-  {
-    id: 'cercano_mexicano',
-    label: 'Voz cercana mexicana',
-    defaultVoice: 'Puck',
-    stylePrompt:
-      'Habla en español mexicano natural y conversacional, cercano y expresivo, sin sonar robótico ni exageradamente teatral.',
-  },
-  {
-    id: 'misterio_onirico',
-    label: 'Misterio onírico',
-    defaultVoice: 'Kore',
-    stylePrompt:
-      'Habla en español claro con tono introspectivo y ligeramente misterioso, ritmo lento y atmósfera envolvente.',
-  },
+  { id: 'nocturno_intimo', label: 'Narración nocturna tranquila', identityId: 'elena', style: 'narracion_tranquila', speed: 0.92 },
+  { id: 'susurro_nocturno', label: 'Susurro para dormir', identityId: 'elena', style: 'susurro', speed: 0.9 },
+  { id: 'cercano_mexicano', label: 'Voz cercana mexicana', identityId: 'mateo', style: 'conversacion', speed: 1 },
+  { id: 'nostalgia', label: 'Nostalgia', identityId: 'mateo', style: 'nostalgia', speed: 0.94 },
+  { id: 'rioplatense', label: 'Narración rioplatense (pesada)', identityId: 'valentina', style: 'narracion_tranquila', speed: 0.95 },
 ] as const;
 
-export function isValidGeminiVoiceName(value: unknown): value is GeminiVoiceName {
-  return typeof value === 'string' && (GEMINI_VOICE_NAMES as readonly string[]).includes(value);
-}
+export const FER_NEURAL_DISCLOSURE = 'Voz neuronal sintética · FER Neural Voice Engine (en tu dispositivo)';
+export const SYSTEM_VOICE_DISCLOSURE = 'Voz del sistema del dispositivo (no neuronal, no es una identidad FER)';
 
-const LANGUAGE_ACCENT_DESCRIPTIONS: Record<string, string> = {
-  'es-MX': 'español de México natural y expresivo',
-  'es-ES': 'español de España claro y natural',
-  'es-AR': 'español rioplatense natural',
-  'en-US': 'natural conversational American English',
+export const DEFAULT_VOICE_IDENTITY: VoiceIdentityProfile = {
+  language: 'es-MX',
+  accent: 'Español mexicano',
+  rate: 0.96,
+  pitch: 1.0,
+  volume: 0.85,
+  emotion: 'sereno',
+  engine: 'fer_neural',
+  voiceDesignStyle: '',
+  isRealPersonRecreation: false,
+  authorizationConfirmed: false,
+  disclosureLabel: FER_NEURAL_DISCLOSURE,
 };
 
-const EMOTION_STYLE_DESCRIPTIONS: Record<VoiceEmotion, string> = {
-  neutral: 'tono natural y equilibrado',
-  sereno: 'tono sereno, pausado y tranquilo',
-  nostalgico: 'tono nostálgico, suave y reflexivo',
-  alegre: 'tono alegre, cálido y espontáneo',
-  triste: 'tono melancólico, bajo y emotivo',
-  tenso: 'tono tenso, alerta y contenido',
-  susurro: 'voz baja, íntima y casi en susurro',
-};
-
-/**
- * Picks a consistent, distinct Gemini neural voice for a character when none is explicitly set.
- */
-export function pickDefaultGeminiVoice(
-  name: string,
-  ageGroup?: ApparentAgeGroup | string,
-  roleHint?: string
-): GeminiVoiceName {
-  const normalized = `${name} ${roleHint ?? ''}`.toLowerCase();
-  if (/(hermana|mamá|mama|madre|abuela|valeria|elena|sofia|sofía|maría|maria|novia|amiga|mujer|chica|niña)/.test(normalized)) {
-    return /(abuela|madre|mamá|mama|sueño|etérea|nocturn)/.test(normalized) ? 'Zephyr' : 'Kore';
+/** Reads a stored profile (possibly from v0.5.2) without mutating it. */
+export function normalizeVoiceProfile(profile?: Partial<VoiceIdentityProfile>): VoiceIdentityProfile {
+  const merged: VoiceIdentityProfile = { ...DEFAULT_VOICE_IDENTITY, ...(profile ?? {}) };
+  if (merged.engine === 'gemini_neural' || !merged.engine) merged.engine = 'fer_neural';
+  if (!merged.ferVoiceId && isLegacyGeminiVoiceName(merged.geminiVoiceName)) {
+    merged.ferVoiceId = LEGACY_GEMINI_TO_FER[merged.geminiVoiceName];
   }
-  if (/(narrador|anciano|abuelo|misterio|sombra|guardián|guardian)/.test(normalized)) {
-    return 'Charon';
+  if (merged.disclosureLabel && /gemini/i.test(merged.disclosureLabel)) {
+    merged.disclosureLabel = FER_NEURAL_DISCLOSURE;
   }
-  if (/(jefe|cocinero|coreano|haneul|vendedor|empleado|oficial|padre|papá|papa|hombre)/.test(normalized)) {
-    return /(coreano|haneul|empleado|cocinero)/.test(normalized) ? 'Charon' : 'Fenrir';
-  }
-  if (ageGroup === 'mayor') return 'Charon';
-  if (ageGroup === 'nino' || ageGroup === 'joven') return 'Puck';
-
-  // Deterministic hash across the 5 voices so different characters naturally sound distinct
-  let hash = 0;
-  for (let i = 0; i < normalized.length; i++) {
-    hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0;
-  }
-  return GEMINI_VOICE_NAMES[hash % GEMINI_VOICE_NAMES.length];
-}
-
-/**
- * Builds the `speechMetadata.style` direction for Gemini 3.8 TTS.
- * Combines language/accent, emotion, vocal speed/pitch cues, and optional Voice Design instructions.
- */
-export function buildNeuralStylePrompt(params: {
-  profile?: Partial<VoiceIdentityProfile>;
-  emotionOverride?: VoiceEmotion;
-  customStyle?: string;
-  speakerName?: string;
-}): string {
-  const parts: string[] = [];
-  const lang = params.profile?.language || 'es-MX';
-  const accentDesc =
-    LANGUAGE_ACCENT_DESCRIPTIONS[lang] ||
-    (params.profile?.accent ? `español con acento ${params.profile.accent}` : 'español natural');
-  parts.push(`Habla en ${accentDesc}`);
-
-  const emotion = params.emotionOverride ?? params.profile?.emotion ?? 'sereno';
-  parts.push(EMOTION_STYLE_DESCRIPTIONS[emotion] || EMOTION_STYLE_DESCRIPTIONS.neutral);
-
-  const rate = params.profile?.rate;
-  if (typeof rate === 'number') {
-    if (rate <= 0.82) parts.push('ritmo lento y pausado');
-    else if (rate >= 1.15) parts.push('ritmo ágil y enérgico');
-  }
-
-  const pitch = params.profile?.pitch;
-  if (typeof pitch === 'number') {
-    if (pitch <= 0.85) parts.push('timbre ligeramente grave');
-    else if (pitch >= 1.15) parts.push('timbre ligeramente agudo y juvenil');
-  }
-
-  const custom = (params.customStyle ?? params.profile?.voiceDesignStyle ?? '').trim();
-  if (custom) {
-    parts.push(custom.slice(0, 260));
-  }
-
-  return parts.join(', ').slice(0, 360) + '.';
-}
-
-export interface DualSpeakerLine {
-  speaker: string;
-  text: string;
-  style?: string;
-}
-
-export interface DualSpeakerConfig {
-  speakers: [
-    { speaker: string; voiceName: GeminiVoiceName },
-    { speaker: string; voiceName: GeminiVoiceName },
-  ];
-  lines: DualSpeakerLine[];
-}
-
-export interface SanitizedTtsRequest {
-  text: string;
-  voiceName: GeminiVoiceName;
-  stylePrompt: string;
-  mode: 'fast' | 'design';
-  model: typeof TTS_FAST_MODEL | typeof TTS_DESIGN_MODEL;
-  dualSpeaker?: DualSpeakerConfig;
-}
-
-export interface TtsValidationResult {
-  valid: boolean;
-  error?: string;
-  data?: SanitizedTtsRequest;
-}
-
-const MAX_TTS_TEXT_LENGTH = 4000;
-const MAX_STYLE_LENGTH = 360;
-
-/**
- * Validates and sanitizes incoming `/api/voice/synthesize` payloads on the server.
- */
-export function sanitizeTtsRequest(raw: unknown): TtsValidationResult {
-  if (!raw || typeof raw !== 'object') {
-    return { valid: false, error: 'Solicitud de síntesis vocal inválida.' };
-  }
-  const body = raw as Record<string, unknown>;
-
-  // Dual-speaker screenplay mode (strictly 2 speakers for gemini-3.8-flash-tts)
-  if (body.dualSpeaker && typeof body.dualSpeaker === 'object') {
-    const ds = body.dualSpeaker as Record<string, unknown>;
-    const rawSpeakers = Array.isArray(ds.speakers) ? ds.speakers : [];
-    const rawLines = Array.isArray(ds.lines) ? ds.lines : [];
-
-    if (rawSpeakers.length !== 2) {
-      return {
-        valid: false,
-        error: 'El modo de diálogo dual requiere exactamente 2 hablantes configurados.',
-      };
-    }
-
-    const spk0 = rawSpeakers[0] as Record<string, unknown>;
-    const spk1 = rawSpeakers[1] as Record<string, unknown>;
-    const name0 = typeof spk0?.speaker === 'string' ? spk0.speaker.trim().slice(0, 48) : '';
-    const name1 = typeof spk1?.speaker === 'string' ? spk1.speaker.trim().slice(0, 48) : '';
-    if (!name0 || !name1 || name0 === name1) {
-      return {
-        valid: false,
-        error: 'Los 2 hablantes del diálogo dual deben tener nombres válidos y distintos.',
-      };
-    }
-
-    const voice0: GeminiVoiceName = isValidGeminiVoiceName(spk0?.voiceName) ? spk0.voiceName : 'Puck';
-    const voice1: GeminiVoiceName = isValidGeminiVoiceName(spk1?.voiceName) ? spk1.voiceName : 'Kore';
-
-    const cleanLines: DualSpeakerLine[] = [];
-    let totalChars = 0;
-    for (const item of rawLines.slice(0, 30)) {
-      if (!item || typeof item !== 'object') continue;
-      const rec = item as Record<string, unknown>;
-      const spk = typeof rec.speaker === 'string' ? rec.speaker.trim().slice(0, 48) : '';
-      const txt = typeof rec.text === 'string' ? rec.text.trim().slice(0, 500) : '';
-      if (!txt) continue;
-      const matchedSpeaker = spk === name1 ? name1 : name0;
-      totalChars += txt.length;
-      if (totalChars > MAX_TTS_TEXT_LENGTH) break;
-      const lineStyle =
-        typeof rec.style === 'string' && rec.style.trim()
-          ? rec.style.trim().slice(0, 180)
-          : undefined;
-      cleanLines.push({ speaker: matchedSpeaker, text: txt, style: lineStyle });
-    }
-
-    if (cleanLines.length === 0) {
-      return { valid: false, error: 'Se requiere al menos una línea de diálogo para sintetizar.' };
-    }
-
-    const globalStyle =
-      typeof body.stylePrompt === 'string' ? body.stylePrompt.trim().slice(0, MAX_STYLE_LENGTH) : '';
-
-    return {
-      valid: true,
-      data: {
-        text: cleanLines.map((l) => `${l.speaker}: ${l.text}`).join('\n'),
-        voiceName: voice0,
-        stylePrompt: globalStyle,
-        mode: 'design',
-        model: TTS_DESIGN_MODEL,
-        dualSpeaker: {
-          speakers: [
-            { speaker: name0, voiceName: voice0 },
-            { speaker: name1, voiceName: voice1 },
-          ],
-          lines: cleanLines,
-        },
-      },
-    };
-  }
-
-  // Standard single-speaker mode
-  const rawText = typeof body.text === 'string' ? body.text.trim() : '';
-  if (!rawText) {
-    return { valid: false, error: 'Se requiere texto para generar la voz neuronal.' };
-  }
-
-  const text = rawText.slice(0, MAX_TTS_TEXT_LENGTH);
-  const voiceName: GeminiVoiceName = isValidGeminiVoiceName(body.voiceName)
-    ? body.voiceName
-    : 'Kore';
-
-  const customStyleRaw =
-    typeof body.stylePrompt === 'string' ? body.stylePrompt.trim().slice(0, MAX_STYLE_LENGTH) : '';
-
-  const emotion = (
-    typeof body.emotion === 'string' && body.emotion in EMOTION_STYLE_DESCRIPTIONS
-      ? body.emotion
-      : undefined
-  ) as VoiceEmotion | undefined;
-
-  const language = typeof body.language === 'string' ? body.language.trim().slice(0, 16) : 'es-MX';
-
-  const stylePrompt =
-    customStyleRaw ||
-    buildNeuralStylePrompt({
-      profile: {
-        language,
-        emotion: emotion ?? 'sereno',
-        rate: typeof body.rate === 'number' ? body.rate : undefined,
-        pitch: typeof body.pitch === 'number' ? body.pitch : undefined,
-      },
-      emotionOverride: emotion,
-    });
-
-  const wantsDesign =
-    body.mode === 'design' ||
-    Boolean(body.useVoiceDesign) ||
-    customStyleRaw.length > 0;
-
-  return {
-    valid: true,
-    data: {
-      text,
-      voiceName,
-      stylePrompt,
-      mode: wantsDesign ? 'design' : 'fast',
-      model: wantsDesign ? TTS_DESIGN_MODEL : TTS_FAST_MODEL,
-    },
-  };
+  return merged;
 }

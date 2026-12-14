@@ -23,7 +23,7 @@ import type {
   SceneDuration,
 } from '../types/oniria';
 import { generateId } from '../utils/dreamLogic';
-import { aiClient } from '../services/aiClient';
+import { localIntelligence } from '../services/localIntelligence';
 import { ProvenanceLabel } from './ProvenanceLabel';
 
 interface CinemaDirectorViewProps {
@@ -225,7 +225,7 @@ export const CinemaDirectorView: React.FC<CinemaDirectorViewProps> = ({
       setError(null);
       setNotice(null);
       try {
-        const res = await aiClient.generateDirectorScript({
+        const res = await localIntelligence.generateDirectorScript({
           dream: selectedDream,
           memories: linkedMemories,
           defaultDuration,
