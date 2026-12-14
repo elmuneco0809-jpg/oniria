@@ -1,7 +1,7 @@
 {
-  "model": "/home/user/voice-models-src/vits-piper-es_AR-daniela-high/es_AR-daniela-high.onnx",
-  "config": "/home/user/voice-models-src/vits-piper-es_AR-daniela-high/es_AR-daniela-high.onnx.json",
-  "card": "/home/user/voice-models-src/vits-piper-es_AR-daniela-high/MODEL_CARD",
+  "model": "../../.voice-src/vits-piper-es_AR-daniela-high/es_AR-daniela-high.onnx",
+  "config": "../../.voice-src/vits-piper-es_AR-daniela-high/es_AR-daniela-high.onnx.json",
+  "card": "../../.voice-src/vits-piper-es_AR-daniela-high/MODEL_CARD",
   "manifest": {
     "id": "fer.es-ar.daniela.high", "version": "1.0.0", "name": "VALENTINA · es_AR daniela (high)",
     "description": "Voz neuronal femenina en español argentino. Base de la identidad VALENTINA. Modelo pesado (114 MB): en pruebas fue ~15 veces más lento que MATEO; experimental en iPhone.",

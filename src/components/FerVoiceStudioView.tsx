@@ -171,9 +171,17 @@ export const FerVoiceStudioView: React.FC<FerVoiceStudioViewProps> = ({ memories
     void refresh();
     const unsub = ferNeuralVoiceEngine.subscribe(setEngineStatus);
     // Same-origin list of packs hosted next to the app (never a third-party server).
-    fetch('/voices/index.json', { cache: 'no-store' })
+    // Relative to the app's base path, so it also works under a subfolder (GitHub Pages).
+    const voicesIndex = new URL(`${import.meta.env.BASE_URL}voices/index.json`, window.location.href);
+    fetch(voicesIndex.href, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => setServerPacks(j && Array.isArray(j.packs) ? j.packs : []))
+      .then((j) =>
+        setServerPacks(
+          j && Array.isArray(j.packs)
+            ? j.packs.map((p: { url: string }) => ({ ...p, url: new URL(p.url, voicesIndex).href }))
+            : []
+        )
+      )
       .catch(() => setServerPacks([]));
     void voiceStore
       .listProfiles<FerVoiceProfileRecord>()

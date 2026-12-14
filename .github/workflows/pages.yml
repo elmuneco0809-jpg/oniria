@@ -1,0 +1,68 @@
+# Publishes ONIRIA on GitHub Pages (HTTPS, required by the Service Worker and
+# crypto.subtle on iPhone). Voice packs are built in CI from open Piper models
+# verified by SHA-256, so no large binaries live in the repository.
+name: Publicar en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Descargar y verificar modelos de voz (MATEO, ELENA)
+        run: bash tools/fetch-voice-models.sh .voice-src
+
+      - name: Empaquetar voces .ferVoice
+        run: |
+          npx tsx tools/build-fervoice-pack.mts voice-packs/specs/mateo-es_MX-ald-medium.json voice-packs/fer.es-mx.ald.medium.ferVoice
+          npx tsx tools/build-fervoice-pack.mts voice-packs/specs/elena-es_MX-claude-high.json voice-packs/fer.es-mx.claude.high.ferVoice
+
+      - name: Tipos y pruebas (incluye síntesis neuronal real)
+        run: |
+          npm run lint
+          npm test
+
+      - name: Compilar para /${{ github.event.repository.name }}/
+        run: npm run build
+        env:
+          ONIRIA_BASE: /${{ github.event.repository.name }}/
+
+      - name: Agregar voces al sitio
+        run: node tools/stage-pages-voices.mjs dist voice-packs/fer.es-mx.ald.medium.ferVoice voice-packs/fer.es-mx.claude.high.ferVoice
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,7 +1,7 @@
 {
-  "model": "/home/user/voice-models-src/vits-piper-es_MX-claude-high/es_MX-claude-high.onnx",
-  "config": "/home/user/voice-models-src/vits-piper-es_MX-claude-high/es_MX-claude-high.onnx.json",
-  "card": "/home/user/voice-models-src/vits-piper-es_MX-claude-high/MODEL_CARD",
+  "model": "../../.voice-src/vits-piper-es_MX-claude-high/es_MX-claude-high.onnx",
+  "config": "../../.voice-src/vits-piper-es_MX-claude-high/es_MX-claude-high.onnx.json",
+  "card": "../../.voice-src/vits-piper-es_MX-claude-high/MODEL_CARD",
   "manifest": {
     "id": "fer.es-mx.claude.high", "version": "1.0.0", "name": "ELENA · es_MX claude (high)",
     "description": "Voz neuronal en español mexicano, timbre agudo (tono mediano medido ≈187 Hz, consistente con voz femenina). Base de la identidad ELENA. 22 050 Hz.",

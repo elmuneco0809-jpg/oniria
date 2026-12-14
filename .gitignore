@@ -18,3 +18,6 @@ entrega/
 
 # Google AI Studio workspace artifacts (not part of the app)
 .aistudio/
+
+# Raw voice models fetched by tools/fetch-voice-models.sh
+.voice-src

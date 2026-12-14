@@ -33,7 +33,7 @@ interface HomeViewProps {
   onSaveSushiDream?: () => Promise<void>;
 }
 
-const HERO_IMAGE_PATH = '/src/assets/images/oniria_atmosphere_hero_1797033137633.jpg';
+const HERO_IMAGE_PATH = `${import.meta.env.BASE_URL}src/assets/images/oniria_atmosphere_hero_1797033137633.jpg`;
 
 export const HomeView: React.FC<HomeViewProps> = ({
   dreams,

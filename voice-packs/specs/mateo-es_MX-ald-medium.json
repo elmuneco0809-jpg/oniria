@@ -1,7 +1,7 @@
 {
-  "model": "/home/user/voice-models-src/vits-piper-es_MX-ald-medium/es_MX-ald-medium.onnx",
-  "config": "/home/user/voice-models-src/vits-piper-es_MX-ald-medium/es_MX-ald-medium.onnx.json",
-  "card": "/home/user/voice-models-src/vits-piper-es_MX-ald-medium/MODEL_CARD",
+  "model": "../../.voice-src/vits-piper-es_MX-ald-medium/es_MX-ald-medium.onnx",
+  "config": "../../.voice-src/vits-piper-es_MX-ald-medium/es_MX-ald-medium.onnx.json",
+  "card": "../../.voice-src/vits-piper-es_MX-ald-medium/MODEL_CARD",
   "manifest": {
     "id": "fer.es-mx.ald.medium", "version": "1.0.0", "name": "MATEO · es_MX ald (medium)",
     "description": "Voz neuronal masculina en español mexicano. Base de la identidad MATEO. Modelo Piper/VITS de calidad media (22 050 Hz), apto para iPhone.",

@@ -54,6 +54,7 @@ OUT=/tmp/e2e BASE=http://localhost:3123 node tools/e2e-offline-voice.cjs
 - Un solo `HTMLAudioElement` reutilizado para el Narrador y Media Session para controles en pantalla bloqueada **donde iOS lo permite**.
 - En iOS el volumen de medios lo controla el sistema: la app lo avisa en lugar de mostrar un control que no funciona.
 
-- **HTTPS obligatorio en el iPhone**: el Service Worker y `crypto.subtle` (verificación SHA-256 de las voces) solo existen en contextos seguros. Desde el iPhone, una dirección `http://` de la red local no sirve; hace falta un hosting con HTTPS (en la computadora, `http://localhost` sí cuenta como seguro).
+- **HTTPS obligatorio en el iPhone**: el Service Worker y `crypto.subtle` (verificación SHA-256 de las voces) solo existen en contextos seguros. Desde el iPhone, una dirección `http://` de la red local no sirve; hace falta un hosting con HTTPS (en la computadora, `http://localhost` sí cuenta como seguro). La opción incluida es **GitHub Pages** (ver README, «Publicar en GitHub Pages»).
+- **Datos aparte de Safari**: en iOS la app agregada a la pantalla de inicio guarda IndexedDB y caché por separado de Safari; las voces y los sueños se instalan y escriben desde el ícono.
 
 **Pendiente de verificación**: nada de lo anterior se ha probado todavía en un iPhone 11 físico. Las pruebas se hicieron en Chromium sin interfaz. No se afirma compatibilidad completa con iPhone hasta probarlo en el dispositivo.

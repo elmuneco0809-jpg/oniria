@@ -19,7 +19,7 @@ ONIRIA es una aplicación web progresiva (PWA) local-first para preservar, organ
 ## Requisitos
 
 - Navegador moderno (Safari iOS 16.4+, Chrome, Edge, Firefox). No requiere cuentas ni claves.
-- La primera carga necesita conexión; después funciona sin internet. Las voces se instalan desde el servidor de la app (`voice-packs/`) o desde un archivo `.ferVoice`.
+- La primera carga necesita conexión; después funciona sin internet. Las voces se instalan desde el servidor de la app (`voice-packs/` en local, `voices/` en GitHub Pages) o desde un archivo `.ferVoice`.
 
 ## Comandos
 
@@ -34,7 +34,29 @@ npm run voices:build -- voice-packs/specs/<voz>.json voice-packs/<id>.ferVoice
 
 Prueba E2E sin conexión: ver `OFFLINE_ARCHITECTURE.md`.
 
-Los paquetes de voz (60–115 MB) no van en el repositorio: copia los `.ferVoice` a `voice-packs/` para ofrecerlos desde FER Voice Studio.
+Los paquetes de voz (60–115 MB) no van en el repositorio. Para tenerlos en local:
+
+```bash
+bash tools/fetch-voice-models.sh          # descarga MATEO y ELENA y verifica su SHA-256 (--all agrega VALENTINA)
+npm run voices:build -- voice-packs/specs/mateo-es_MX-ald-medium.json voice-packs/fer.es-mx.ald.medium.ferVoice
+npm run voices:build -- voice-packs/specs/elena-es_MX-claude-high.json voice-packs/fer.es-mx.claude.high.ferVoice
+```
+
+## Publicar en GitHub Pages (para usarla en el iPhone)
+
+El iPhone necesita **HTTPS** para el Service Worker y la verificación SHA-256 de las voces; GitHub Pages lo da gratis.
+
+1. Repositorio **público** en GitHub; en *Settings → Pages → Source* elige **GitHub Actions**.
+2. Cada push a `main` corre `.github/workflows/pages.yml`: instala, descarga y verifica los modelos de MATEO y ELENA, arma los `.ferVoice`, corre `lint` y `npm test` (con síntesis neuronal real), compila con `ONIRIA_BASE=/<repo>/` y publica `dist/` con las voces en `dist/voices/`.
+3. La app queda en `https://<usuario>.github.io/<repo>/`.
+
+En el iPhone (Safari):
+
+1. Abre la dirección y toca **Compartir → Agregar a pantalla de inicio**.
+2. Abre ONIRIA **desde el ícono** y ahí instala las voces en FER Voice Studio. En iOS la app de la pantalla de inicio guarda sus datos aparte de Safari, así que instala las voces y escribe tus sueños desde el ícono.
+3. VALENTINA (114 MB) no se publica en el sitio; si la quieres, instálala desde el archivo `.ferVoice`.
+
+`ONIRIA_BASE` también sirve para cualquier hosting estático bajo una subruta; sin ella la base es `/`.
 
 ## Documentación
 

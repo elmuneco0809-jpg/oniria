@@ -15,7 +15,10 @@ npm run lint       # tsc --noEmit (debe quedar limpio)
 npm test           # node:test vía tsx (lista explícita de archivos en package.json)
 npm run build      # vite build + Service Worker
 npm run voices:build -- <spec.json> <salida.ferVoice>
+bash tools/fetch-voice-models.sh   # modelos de MATEO/ELENA a .voice-src/ con SHA-256 fijo (--all: VALENTINA)
 ```
+
+GitHub Pages: `.github/workflows/pages.yml` compila con `ONIRIA_BASE=/<repo>/` y copia las voces con `tools/stage-pages-voices.mjs` (índice con URLs relativas). Toda ruta de recursos en el cliente debe usar `import.meta.env.BASE_URL` o rutas relativas, nunca `/` absoluta: la app vive en una subruta.
 
 E2E sin conexión: `npx vite build && NODE_ENV=production PORT=3123 npx tsx server.ts &` y luego `OUT=/tmp/e2e BASE=http://localhost:3123 node tools/e2e-offline-voice.cjs`. Requiere al menos un `.ferVoice` en `voice-packs/`.
 
@@ -33,7 +36,7 @@ Al crear un archivo de pruebas nuevo, **agrégalo al script `test` de package.js
 | `src/utils/voiceEngine.ts`, `voiceCatalog.ts` | Puente entre perfiles de personajes y el motor; migración de perfiles Gemini antiguos |
 | `src/engine2d/`, `src/engine3d/` | Motores 2D y 3D con validadores estrictos de JSON |
 | `src/storage/db.ts` | IndexedDB del diario (`DB_VERSION = 3`) |
-| `server.ts` | Solo estáticos, `/api/health` y `/voices/*` |
+| `server.ts` | Solo estáticos, `/api/health` y `/voices/*` (en GitHub Pages no existe: la app no depende de él) |
 | `tools/` | Empaquetador de voces, comparador del G2P, prueba de humo de voz, E2E |
 
 ## Reglas que no se rompen

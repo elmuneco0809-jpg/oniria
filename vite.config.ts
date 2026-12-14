@@ -5,8 +5,14 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Public base path. "/" locally; "/<repo>/" on GitHub Pages (set ONIRIA_BASE in the workflow).
+const rawBase = process.env.ONIRIA_BASE || '/';
+const BASE = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+const escapedBase = BASE.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
 export default defineConfig(() => {
   return {
+    base: BASE,
     plugins: [
       react(),
       tailwindcss(),
@@ -21,7 +27,7 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
+          id: BASE,
           name: 'ONIRIA — The Dream Archive',
           short_name: 'ONIRIA',
           description: 'Un universo construido mientras duermes. Archivo personal y estudio creativo de recuerdos oníricos. Funciona sin servicios externos.',
@@ -29,25 +35,25 @@ export default defineConfig(() => {
           background_color: '#06070d',
           display: 'standalone',
           orientation: 'any',
-          start_url: '/',
-          scope: '/',
+          start_url: BASE,
+          scope: BASE,
           lang: 'es',
           categories: ['lifestyle', 'productivity', 'entertainment'],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: 'pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: 'pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: 'pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -61,8 +67,8 @@ export default defineConfig(() => {
           // The ONNX Runtime WASM binary (~12 MB) is NOT precached: it is downloaded the first
           // time a neural voice is installed or used (same origin only) and then kept offline.
           globIgnores: ['**/*.wasm'],
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/voices\//],
+          navigateFallback: `${BASE}index.html`,
+          navigateFallbackDenylist: [new RegExp(`^${escapedBase}api/`), new RegExp(`^${escapedBase}voices/`)],
           runtimeCaching: [
             {
               urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.wasm'),
