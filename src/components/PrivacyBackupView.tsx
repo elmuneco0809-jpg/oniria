@@ -29,6 +29,7 @@ import type {
   OniriaSettings,
 } from '../types/oniria';
 import { buildBackupPayload, validateBackupPayload } from '../utils/dreamLogic';
+import { readFerVoiceBackupSection, restoreFerVoiceBackupSection } from '../utils/ferVoiceBackup';
 import { getGraphicsProfileConfig } from '../utils/experienceLogic';
 import { localIntelligence, LOCAL_INTELLIGENCE_NOTICE, type AIStatusResponse } from '../services/localIntelligence';
 import { ferNeuralVoiceEngine } from '../engineVoice/core/ferNeuralVoiceEngine';
@@ -136,7 +137,8 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
     dreams.reduce((acc, d) => acc + d.referenceImages.length, 0) +
     memories.reduce((acc, m) => acc + m.referenceImages.length, 0);
 
-  const handleExportFullJSON = () => {
+  const handleExportFullJSON = async () => {
+    const ferVoice = await readFerVoiceBackupSection();
     const payload = buildBackupPayload({
       dreams,
       memories,
@@ -148,6 +150,7 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
       cartoonProductions,
       collections,
       fusions,
+      ferVoice,
       settings,
     });
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -157,13 +160,17 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
     a.download = `oniria-respaldo-completo-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMessage('Respaldo completo exportado en formato JSON (incluye colecciones, fusiones y fotografías).');
+    setStatusMessage(
+      `Respaldo completo exportado en JSON (sueños, notas de voz, fotografías, colecciones, fusiones${
+        ferVoice ? `, ${ferVoice.profiles.length} perfiles de voz y ${ferVoice.pronunciations.length} pronunciaciones` : ''
+      }). Los paquetes .ferVoice no se incluyen: consérvalos aparte.`
+    );
     setErrorMessage(null);
   };
 
   const handleExportArchivalMarkdown = () => {
     const lines: string[] = [
-      '# ARCHIVO ONÍRICO — ONIRIA v0.5.1',
+      '# ARCHIVO ONÍRICO — ONIRIA v0.5.3',
       `Exportado: ${new Date().toISOString()}`,
       `Total de sueños: ${dreams.length} · Recuerdos permanentes: ${memories.length}`,
       '',
@@ -239,9 +246,12 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
           return;
         }
         await onImportBackup(check.payload);
+        const voice = check.payload.ferVoice ? await restoreFerVoiceBackupSection(check.payload.ferVoice).catch(() => null) : null;
         setErrorMessage(null);
         setStatusMessage(
-          `Respaldo importado: ${check.payload.dreams.length} sueños y ${check.payload.memories.length} recuerdos restaurados.`
+          `Respaldo importado: ${check.payload.dreams.length} sueños y ${check.payload.memories.length} recuerdos restaurados${
+            voice ? `; ${voice.profiles} perfiles de voz y ${voice.pronunciations} pronunciaciones añadidos` : ''
+          }.`
         );
       } catch {
         setErrorMessage('No se pudo leer el archivo JSON. Verifica que no esté dañado.');
@@ -262,7 +272,7 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
     <div className="space-y-6 pb-8">
       <div className="border-b border-slate-800/70 pb-4">
         <p className="text-[11px] font-medium tracking-[0.2em] text-emerald-300/90">
-          ONIRIA v0.5.1 · DREAM INTELLIGENCE
+          ONIRIA v0.5.3 · INDEPENDENCE
         </p>
         <h1 className="mt-1 font-editorial text-4xl font-semibold text-white">
           Perfil, Rendimiento y Privacidad
@@ -483,7 +493,7 @@ export const PrivacyBackupView: React.FC<PrivacyBackupViewProps> = ({
           <p className="text-xs leading-relaxed text-slate-400">
             Exporta o restaura tu universo completo en JSON incluyendo colecciones, Dream Fusion,
             fotografías, personajes 2D Cartoon y producciones animadas, perfiles 3D, guiones,
-            narraciones y escenas 3D. Compatible con respaldos v0.1 hasta v0.5.1.
+            narraciones, escenas 3D, notas de voz, perfiles de voz FER y pronunciaciones. Compatible con respaldos v0.1 hasta v0.5.3.
           </p>
           <div className="flex flex-wrap gap-2.5">
             <button

@@ -942,7 +942,7 @@ export interface OniriaSettings {
 }
 
 export interface OniriaBackupPayload {
-  schemaVersion: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.5.1';
+  schemaVersion: '0.1' | '0.2' | '0.3' | '0.4' | '0.5' | '0.5.1' | '0.5.3';
   app: 'ONIRIA';
   exportedAt: string;
   dreams: DreamRecord[];
@@ -957,6 +957,8 @@ export interface OniriaBackupPayload {
   /** v0.5.1 Dream Intelligence collections & Dream Fusion creative projects */
   collections?: DreamCollection[];
   fusions?: DreamFusionProject[];
+  /** v0.5.3 FER Voice Studio profiles and custom pronunciations (voice packs are not included). */
+  ferVoice?: import('../utils/ferVoiceBackupSchema').FerVoiceBackupSection;
   settings: OniriaSettings;
 }
 

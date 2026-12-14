@@ -30,6 +30,7 @@ import {
 import { DATASET_SAMPLE_RATE, recordingToMonoWav } from '../engineVoice/training/recordingTools';
 import { getGlobalLexicon, setGlobalLexicon, type PronunciationEntry } from '../utils/voiceEngine';
 import { normalizeVoiceProfile } from '../utils/voiceCatalog';
+import type { FerVoiceProfileRecord } from '../utils/ferVoiceBackupSchema';
 
 interface FerVoiceStudioViewProps {
   memories: MemoryItem[];
@@ -38,22 +39,6 @@ interface FerVoiceStudioViewProps {
 
 type StudioTab = 'voces' | 'probar' | 'perfiles' | 'pronunciacion' | 'propia';
 
-interface FerVoiceProfileRecord {
-  id: string;
-  kind: 'fer-voice-profile';
-  name: string;
-  identityId: string;
-  style: PerformanceStyle;
-  speed: number;
-  dialect: SpanishDialect;
-  pitchSemitones: number;
-  gain: number;
-  whisper: number;
-  inference?: Partial<VitsInferenceParams>;
-  sentenceSilence?: number;
-  createdAt: string;
-  updatedAt: string;
-}
 
 interface DatasetClipRecord {
   id: string;

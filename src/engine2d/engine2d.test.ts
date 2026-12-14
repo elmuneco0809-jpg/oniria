@@ -182,7 +182,7 @@ describe('ONIRIA v0.5.0 — Dream to Cartoon Sanitizer & v0.5 Backup Compatibili
       settings: DEFAULT_SETTINGS,
     });
 
-    assert.equal(backup.schemaVersion, '0.5.1');
+    assert.equal(backup.schemaVersion, '0.5.3');
     const validated = validateBackupPayload(backup);
     assert.equal(validated.valid, true);
     assert.equal(validated.payload?.cartoonCharacters?.length, 3);

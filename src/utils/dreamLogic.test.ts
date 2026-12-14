@@ -144,7 +144,7 @@ test('backup payload validation accepts v0.3, v0.2 and legacy v0.1 ONIRIA export
 
   const ok = validateBackupPayload(payload);
   assert.equal(ok.valid, true);
-  assert.equal(ok.payload?.schemaVersion, '0.5.1');
+  assert.equal(ok.payload?.schemaVersion, '0.5.3');
   assert.equal(ok.payload?.dreams.length, 1);
 
   const legacyV01 = validateBackupPayload({
@@ -180,4 +180,61 @@ test('parseImportedDreamText handles markdown headings and JSON dream files', ()
   );
   assert.equal(json.title, 'Torre de vidrio');
   assert.equal(json.date, '2026-11-02');
+});
+
+test('v0.5.3 backup carries FER voice profiles and pronunciations, validated strictly', async () => {
+  const { sanitizeFerVoiceSection, mergePronunciations } = await import('./ferVoiceBackupSchema');
+  const { DEFAULT_SETTINGS } = await import('../storage/db');
+  const payload = buildBackupPayload({
+    dreams: [makeDream()],
+    memories: [],
+    productions: [],
+    narrations: [],
+    reconstructions: [],
+    scenes3d: [],
+    ferVoice: {
+      profiles: [
+        {
+          id: 'perfil1',
+          kind: 'fer-voice-profile',
+          name: 'Abuela narradora',
+          identityId: 'elena',
+          style: 'narracion_tranquila',
+          speed: 0.9,
+          dialect: 'es_MX_michoacan',
+          pitchSemitones: -1,
+          gain: 1,
+          whisper: 0,
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      pronunciations: [{ word: 'Pátzcuaro', respelling: 'pátskuaro' }],
+    },
+    settings: DEFAULT_SETTINGS,
+  });
+  const roundTrip = validateBackupPayload(JSON.parse(JSON.stringify(payload)));
+  assert.equal(roundTrip.payload?.schemaVersion, '0.5.3');
+  assert.equal(roundTrip.payload?.ferVoice?.profiles[0].name, 'Abuela narradora');
+  assert.equal(roundTrip.payload?.ferVoice?.pronunciations[0].word, 'Pátzcuaro');
+
+  // Hostile or malformed input is clamped or dropped, never trusted.
+  const dirty = sanitizeFerVoiceSection({
+    profiles: [
+      { id: '../../etc', name: 'x', identityId: 'mateo' },
+      { id: 'ok1', name: 'Rápida', identityId: 'mateo', speed: 99, pitchSemitones: -40, style: 'inventado', dialect: 'xx' },
+    ],
+    pronunciations: [{ word: 'sin pronunciación' }, { word: 'Janitzio', respelling: 'janítsio' }],
+  });
+  assert.equal(dirty?.profiles.length, 1);
+  assert.equal(dirty?.profiles[0].speed, 2);
+  assert.equal(dirty?.profiles[0].pitchSemitones, -6);
+  assert.equal(dirty?.profiles[0].style, 'conversacion');
+  assert.equal(dirty?.profiles[0].dialect, 'es_MX');
+  assert.equal(dirty?.pronunciations.length, 1);
+  assert.equal(sanitizeFerVoiceSection('nada'), null);
+
+  // Restoring pronunciations never overwrites the user's existing entries.
+  const merged = mergePronunciations([{ word: 'janitzio', respelling: 'mía' }], [{ word: 'Janitzio', respelling: 'importada' }, { word: 'Zirahuén', respelling: 'siraguén' }]);
+  assert.deepEqual(merged.map((e) => e.respelling), ['mía', 'siraguén']);
 });

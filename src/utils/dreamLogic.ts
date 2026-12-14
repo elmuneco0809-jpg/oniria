@@ -13,6 +13,7 @@ import type {
   OniriaSettings,
 } from '../types/oniria';
 import type { CartoonCharacterProfile, CartoonProduction } from '../engine2d/types';
+import { sanitizeFerVoiceSection, type FerVoiceBackupSection } from './ferVoiceBackupSchema';
 
 export const CLASSIFICATION_LABELS: Record<DreamClassification, string> = {
   normal: 'Normal',
@@ -359,10 +360,11 @@ export function buildBackupPayload(data: {
   cartoonProductions?: CartoonProduction[];
   collections?: DreamCollection[];
   fusions?: DreamFusionProject[];
+  ferVoice?: FerVoiceBackupSection;
   settings: OniriaSettings;
 }): OniriaBackupPayload {
   return {
-    schemaVersion: '0.5.1',
+    schemaVersion: '0.5.3',
     app: 'ONIRIA',
     exportedAt: new Date().toISOString(),
     cartoonCharacters: data.cartoonCharacters ?? [],
@@ -395,9 +397,10 @@ export function validateBackupPayload(raw: unknown): {
     obj.schemaVersion === '0.3' ||
     obj.schemaVersion === '0.4' ||
     obj.schemaVersion === '0.5' ||
-    obj.schemaVersion === '0.5.1'
+    obj.schemaVersion === '0.5.1' ||
+    obj.schemaVersion === '0.5.3'
       ? obj.schemaVersion
-      : '0.5.1';
+      : '0.5.3';
   const clamp01 = (v: unknown, fb: number) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fb;
   const rawMix = rawSettings.audioMix;
@@ -424,6 +427,7 @@ export function validateBackupPayload(raw: unknown): {
         : [],
       collections: Array.isArray(obj.collections) ? (obj.collections as DreamCollection[]) : [],
       fusions: Array.isArray(obj.fusions) ? (obj.fusions as DreamFusionProject[]) : [],
+      ferVoice: sanitizeFerVoiceSection(obj.ferVoice) ?? undefined,
       settings: {
         id: 'user_preferences',
         aiConsentGranted: Boolean(rawSettings.aiConsentGranted),
