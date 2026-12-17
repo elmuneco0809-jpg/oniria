@@ -15,7 +15,7 @@
 | Paquetes `.ferVoice` | Hecho y probado | Formato binario con manifiesto, licencia, procedencia y SHA-256 por archivo; rechazo de paquetes alterados y rutas peligrosas. 3 paquetes construidos. |
 | FER Voice Studio | Hecho | Instalar/desinstalar, tamaños, licencias, prueba y comparación A/B, inferencia vs efectos, WAV, perfiles, asignación a personajes, pronunciaciones, dataset de voz propia con consentimiento. |
 | Narrador Nocturno | Hecho | Capítulos, preparación anticipada, marcadores, reanudación, temporizador con desvanecido, velocidad, volumen de voz (aviso en iOS), WAV completo, Media Session. |
-| 2D Cartoon y 3D Living Dreams | Hecho | Audio generado antes de fijar tiempos; visemas solo para el hablante; sustituciones de identidad visibles. |
+| 2D Cartoon y 3D Living Dreams | Hecho | Audio generado antes de fijar tiempos; visemas solo para el hablante; sustituciones de identidad visibles. 2D con estilo «Toon 2.5D» (sin publicar): caricatura para adultos, profundidad, personajes a 12 fps; rendimiento en iPhone 11 sin medir. |
 | Notas de voz y transcripción | Parcial (honesto) | Grabar/adjuntar y conservar: hecho. Transcripción automática local: **no incluida**; transcripción manual. El dictado del navegador muestra un aviso porque puede usar servidores de Apple/Google. |
 | Persistencia y respaldos | Hecho y probado | IndexedDB del diario sin cambios destructivos (v3); voces en base separada `fer-neural-voice` v1; respaldo `0.5.3` con perfiles de voz y pronunciaciones (restauración aditiva). |
 | Sin conexión (PWA) | Verificado en Chromium | Precaché de la app, runtime WASM en Cache Storage, voces en IndexedDB. E2E: síntesis tras recargar sin red, Narrador y 2D sin red, 0 solicitudes externas de 124. |

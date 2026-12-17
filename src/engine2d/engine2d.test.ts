@@ -16,6 +16,8 @@ import {
   validateAndSanitizeCartoonProduction,
 } from './timelineEngine';
 import { buildVisemeTrackFromText, resolveActorViseme } from './voiceAdapter';
+import { depthScaleAt, getSceneSpec } from './sceneRenderer';
+import { CHARACTER_FPS, stepTime } from './toonStyle';
 import { buildBackupPayload, validateBackupPayload } from '../utils/dreamLogic';
 import { DEFAULT_SETTINGS } from '../storage/db';
 
@@ -199,5 +201,94 @@ describe('ONIRIA v0.5.0 — Dream to Cartoon Sanitizer & v0.5 Backup Compatibili
     });
     assert.equal(legacyCheck.valid, true);
     assert.deepEqual(legacyCheck.payload?.cartoonCharacters, []);
+  });
+});
+
+describe('ONIRIA v0.6 — Toon 2.5D: proportions, timing on twos and depth', () => {
+  it('gives adults big cartoon heads (about a third of the standing figure)', () => {
+    const [tomas] = createSignatureCharacters();
+    const pose = solveCartoonPose({
+      profile: tomas,
+      time: 0,
+      animation: 'reposo',
+      animationProgress: 0,
+      perspective: 'frontal',
+      facing: 1,
+    });
+    const top = pose.headCenter.y - pose.metrics.headHeight * 0.5;
+    const ratio = pose.metrics.headHeight / -top;
+    assert.ok(ratio > 0.27 && ratio < 0.4, `Head ratio out of the cartoon range: ${ratio}`);
+    assert.ok(pose.metrics.footLen > pose.metrics.headHeight * 0.45, 'Shoes must be big enough to give weight');
+  });
+
+  it('poses characters at 12 fps while the camera stays continuous', () => {
+    assert.equal(CHARACTER_FPS, 12);
+    assert.equal(stepTime(1.0), 1.0);
+    assert.ok(Math.abs(stepTime(1.07) - 1.0) < 1e-9);
+    assert.ok(Math.abs(stepTime(1.09) - 13 / 12) < 1e-9);
+
+    const demo = createArtisticDemoProduction();
+    const a = evaluateCartoonAtTime(demo, 1.01);
+    const b = evaluateCartoonAtTime(demo, 1.07);
+    assert.deepEqual(
+      a.actors.map((x) => [x.x, x.y, x.distanceWalked]),
+      b.actors.map((x) => [x.x, x.y, x.distanceWalked]),
+      'Actors must hold the same pose inside one 1/12 s step'
+    );
+    assert.notDeepEqual(a.camera, b.camera, 'Camera must keep moving between character steps');
+
+    const smooth = evaluateCartoonAtTime(demo, 1.07, { characterFps: 0 });
+    const haneulSmooth = smooth.actors.find((x) => x.id === 'demo_personaje_c');
+    const haneulStep = b.actors.find((x) => x.id === 'demo_personaje_c');
+    assert.notEqual(haneulSmooth?.x, haneulStep?.x, 'characterFps: 0 must give continuous motion');
+  });
+
+  it('scales and stages actors in depth (2.5D floor)', () => {
+    const spec = getSceneSpec('restaurante');
+    assert.equal(depthScaleAt('restaurante', spec.groundY), 1);
+    assert.ok(depthScaleAt('restaurante', spec.groundY + 60) > 1.15, 'Closer actors must be bigger');
+    assert.ok(depthScaleAt('restaurante', spec.wallBaseY + 12) < 0.9, 'Deeper actors must be smaller');
+
+    const demo = createArtisticDemoProduction();
+    const ys = new Set(evaluateCartoonAtTime(demo, 0).actors.map((a) => a.y));
+    assert.ok(ys.size >= 3, 'The demo must stage its cast on different depth lines');
+  });
+
+  it('keeps a seated actor seated when the next beat continues the same sit', () => {
+    const demo = createArtisticDemoProduction();
+    // Tomás starts seated, gestures while seated (beat 3) and is told to 'sentarse' again later
+    for (const t of [0.5, 7.6, 11.5]) {
+      const f = evaluateCartoonAtTime(demo, t);
+      const tomas = f.actors.find((a) => a.id === 'demo_personaje_a');
+      assert.equal(tomas?.animation, 'sentarse', `t=${t}`);
+      assert.equal(tomas?.animationProgress, 1, `Tomás must not stand up again at t=${t}`);
+    }
+    // Valeria really sits down when she reaches a new seat
+    const sitting = evaluateCartoonAtTime(demo, 9.9).actors.find((a) => a.id === 'demo_personaje_b');
+    assert.equal(sitting?.animation, 'sentarse');
+    assert.ok((sitting?.animationProgress ?? 1) < 1, 'A new seat must play the sit-down move');
+  });
+
+  it('accepts depth from imported JSON but clamps it to the walkable floor', () => {
+    const cast = createSignatureCharacters();
+    const spec = getSceneSpec('restaurante');
+    const sanitized = validateAndSanitizeCartoonProduction(
+      {
+        title: 'Profundidad',
+        sceneId: 'restaurante',
+        characterIds: [cast[0].id, cast[1].id],
+        initialActorStates: {
+          [cast[0].id]: { x: 300, y: 660 },
+          [cast[1].id]: { x: 500, y: -999 },
+        },
+        events: [
+          { title: 'Camina', startTime: 0, duration: 2, destinations: { [cast[0].id]: { x: 600, y: 9999 } } },
+        ],
+      },
+      { fallbackTitle: 'Fallback', availableCharacters: cast }
+    );
+    assert.equal(sanitized.initialActorStates[cast[0].id].y, 660);
+    assert.equal(sanitized.initialActorStates[cast[1].id].y, spec.wallBaseY + 12);
+    assert.equal(sanitized.events[0].destinations?.[cast[0].id]?.y, 690);
   });
 });

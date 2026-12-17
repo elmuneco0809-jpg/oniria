@@ -1,5 +1,30 @@
 # CHANGELOG — ONIRIA
 
+## Sin publicar — Dream Cartoon «Toon 2.5D»
+
+### Cambiado
+- **Estilo de caricatura para adultos** en todos los personajes 2D (`src/engine2d/characterRenderer.ts`, reescrito): contorno casi negro cálido, grueso y uniforme (≈ 3,4 % del alto de la cabeza, uniones redondas), rellenos planos con **una sola banda de sombra** recortada según la luz de la escena, cabezas grandes (≈ 1/3 del cuerpo), ojos grandes con **pupila de punto** y párpados que hacen la expresión, bocas con interior oscuro, dientes y lengua, extremidades tipo «fideo», manos de 4 dedos y zapatos grandes. Pequeñas asimetrías fijas por personaje (semilla por id), sin parpadeo de líneas.
+- **Proporciones** (`skeleton.ts`): cabezas más grandes por edad, cuello corto, brazos largos, pies más grandes y extremidades delgadas.
+- **Animación «a dos cuadros»**: los personajes, objetos y la boca se posan a 12 fps mientras la cámara, los subtítulos y la luz siguen continuos (`evaluateCartoonAtTime(…, { characterFps })`, por defecto 12; `0` = movimiento continuo). La cámara sigue a los actores continuos, así que no tiembla.
+- **Actuación pose a pose**: al conversar y en reposo, el personaje entra rápido a una pose clave (con un poco de rebote) y la sostiene, en lugar de mover los brazos en onda continua. Caminata con más rebote, balanceo de brazos y cabeza con retraso.
+
+### Añadido
+- **Profundidad 2.5D**: cada escena tiene línea de horizonte y base de pared; los actores pueden estar más cerca o más lejos (`y` sobre el piso) y se escalan y desplazan con paralaje según su profundidad. Piso en perspectiva dibujado por cuadro, pared a su propio paralaje, cielo/ciudad lejano con niebla y un primer plano oscuro y desenfocado a 1,45× que se desvanece en acercamientos.
+- **Desenfoque de fondo en primeros planos** sin `ctx.filter` (no existe en Safari de iPhone): la pared se funde con una copia de baja resolución.
+- **Luz por ambiente** (`toonStyle.ts`): tinte de paleta, color de sombra y **contraluz** de color en ambientes nocturnos y de atardecer.
+- **Modo sueño** en «Noche onírica»: línea que «hierve» sutilmente, orbes de luz entre planos y un borde violeta que respira.
+- **Caché de sprites por personaje**: cada personaje se rasteriza como máximo 12 veces por segundo; la cámara a 60 fps solo mueve el mapa de bits (pensado para iPhone 11).
+- El JSON importado puede indicar profundidad (`y` en estados iniciales y destinos), limitada al piso caminable.
+- La demostración artística usa la profundidad: Valeria empieza en primer plano y Haneul sale desde el fondo.
+
+### Corregido
+- Un personaje sentado ya no se levanta y se vuelve a sentar cuando el siguiente tiempo de la escena repite «sentarse» o cambia de gesto en el mismo asiento.
+
+### Verificado
+- **108/108 pruebas** (`npm test`, 5 nuevas para proporciones, 12 fps, profundidad, asiento continuo y sanitizado de profundidad), `tsc --noEmit` y `vite build` sin errores.
+- Estudio 2D revisado en Chromium (16:9, 9:16 e Inspección artística) sin errores de consola.
+- **No verificado**: rendimiento en iPhone 11 físico.
+
 ## v0.5.3 — INDEPENDENCE REVOLUTION (2026-12-14)
 
 ### Eliminado
