@@ -246,7 +246,7 @@ export function createArtisticDemoProduction(): CartoonProduction {
     id: 'demo_artistic_v050',
     title: 'Demostración artística ONIRIA 2D — Restaurante',
     summary:
-      'Escena demostrativa de 13.5 s en estilo ONIRIA Cartoon Style para evaluar anatomía estilizada, caminata sin deslizamiento, entrega de objetos, asiento preciso, expresiones faciales y cámara cinematográfica. No modifica ni sustituye sueños reales del diario.',
+      'Escena demostrativa de 13.5 s en estilo ONIRIA Toon 2.5D para evaluar anatomía estilizada, caminata sin deslizamiento, entrega de objetos, asiento preciso, expresiones faciales y cámara cinematográfica. No modifica ni sustituye sueños reales del diario.',
     sceneId: 'restaurante',
     lightingMood: 'calido_restaurante',
     aspectRatio: '16:9',
@@ -265,8 +265,8 @@ export function createArtisticDemoProduction(): CartoonProduction {
         seatId: 'banco_2',
       },
       [valeria.id]: {
-        x: 190,
-        y: groundY,
+        x: 215,
+        y: groundY + 66,
         facing: 1,
         perspective: 'tres_cuartos',
         animation: 'cruzar_brazos',
@@ -274,8 +274,8 @@ export function createArtisticDemoProduction(): CartoonProduction {
         seatId: null,
       },
       [haneul.id]: {
-        x: 1030,
-        y: groundY,
+        x: 1045,
+        y: groundY - 30,
         facing: -1,
         perspective: 'lateral',
         animation: 'sujetar_objeto',
@@ -303,7 +303,7 @@ export function createArtisticDemoProduction(): CartoonProduction {
         duration: 3.0,
         actorIds: [haneul.id, tomas.id, valeria.id],
         destinations: {
-          [haneul.id]: { x: 740, y: groundY },
+          [haneul.id]: { x: 742, y: groundY + 12 },
         },
         perspectives: {
           [haneul.id]: 'tres_cuartos',
@@ -413,7 +413,7 @@ export function createArtisticDemoProduction(): CartoonProduction {
         actorIds: [valeria.id, haneul.id, tomas.id],
         destinations: {
           [valeria.id]: { x: 375, y: groundY },
-          [haneul.id]: { x: 890, y: groundY },
+          [haneul.id]: { x: 905, y: groundY - 14 },
         },
         facing: {
           [valeria.id]: 1,

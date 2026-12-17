@@ -34,7 +34,7 @@ Al crear un archivo de pruebas nuevo, **agrégalo al script `test` de package.js
 | `src/services/localIntelligence.ts` | Fachada usada por la UI + `importPreparedJson` + `dreamProcessingTemplate` |
 | `src/engineVoice/` | Motor de voz: normalización, G2P, worker ONNX, paquetes `.ferVoice`, caché, visemas, estilos, dataset de voz propia |
 | `src/utils/voiceEngine.ts`, `voiceCatalog.ts` | Puente entre perfiles de personajes y el motor; migración de perfiles Gemini antiguos |
-| `src/engine2d/`, `src/engine3d/` | Motores 2D y 3D con validadores estrictos de JSON |
+| `src/engine2d/`, `src/engine3d/` | Motores 2D y 3D con validadores estrictos de JSON. 2D: estilo «Toon 2.5D» (`toonStyle.ts` = tinta, luz por ambiente, 12 fps; `characterRenderer.ts` = personajes; `sceneRenderer.ts` = capas con paralaje, piso en perspectiva, `depthScaleAt`) |
 | `src/storage/db.ts` | IndexedDB del diario (`DB_VERSION = 3`) |
 | `server.ts` | Solo estáticos, `/api/health` y `/voices/*` (en GitHub Pages no existe: la app no depende de él) |
 | `tools/` | Empaquetador de voces, comparador del G2P, prueba de humo de voz, E2E |

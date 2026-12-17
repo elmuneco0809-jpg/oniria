@@ -139,57 +139,57 @@ export function computeAnatomicalMetrics(profile: CartoonCharacterProfile): Anat
     }
   > = {
     nino: {
-      baseHeight: 170,
-      headFraction: 0.255,
-      torsoFraction: 0.275,
-      legFraction: 0.39,
-      shoulderBase: 20,
+      baseHeight: 168,
+      headFraction: 0.42,
+      torsoFraction: 0.23,
+      legFraction: 0.3,
+      shoulderBase: 19,
       waistBase: 16.5,
       hipBase: 18,
-      eyeScale: 1.18,
+      eyeScale: 1.16,
       jawSoftness: 0.92,
     },
     adolescente: {
       baseHeight: 222,
-      headFraction: 0.21,
-      torsoFraction: 0.285,
-      legFraction: 0.455,
-      shoulderBase: 25,
+      headFraction: 0.34,
+      torsoFraction: 0.26,
+      legFraction: 0.37,
+      shoulderBase: 24,
       waistBase: 18,
-      hipBase: 21,
+      hipBase: 20.5,
       eyeScale: 1.07,
       jawSoftness: 0.62,
     },
     adulto_joven: {
       baseHeight: 238,
-      headFraction: 0.2,
-      torsoFraction: 0.295,
-      legFraction: 0.46,
-      shoulderBase: 28,
+      headFraction: 0.33,
+      torsoFraction: 0.26,
+      legFraction: 0.365,
+      shoulderBase: 27,
       waistBase: 19.5,
-      hipBase: 23,
+      hipBase: 22.5,
       eyeScale: 1.02,
       jawSoftness: 0.48,
     },
     adulto: {
       baseHeight: 248,
-      headFraction: 0.194,
-      torsoFraction: 0.305,
-      legFraction: 0.458,
-      shoulderBase: 30,
+      headFraction: 0.325,
+      torsoFraction: 0.265,
+      legFraction: 0.36,
+      shoulderBase: 29,
       waistBase: 21.5,
-      hipBase: 25,
+      hipBase: 24.5,
       eyeScale: 0.98,
       jawSoftness: 0.36,
     },
     adulto_mayor: {
       baseHeight: 232,
-      headFraction: 0.2,
-      torsoFraction: 0.305,
-      legFraction: 0.448,
-      shoulderBase: 28,
+      headFraction: 0.335,
+      torsoFraction: 0.27,
+      legFraction: 0.345,
+      shoulderBase: 27,
       waistBase: 22.5,
-      hipBase: 24.5,
+      hipBase: 24,
       eyeScale: 0.92,
       jawSoftness: 0.42,
     },
@@ -230,37 +230,43 @@ export function computeAnatomicalMetrics(profile: CartoonCharacterProfile): Anat
 
   const totalHeight = age.baseHeight * clamp(p.heightScale, 0.72, 1.18);
   const headHeight = totalHeight * age.headFraction;
+  // Cartoon heads are wide "bulbs": width close to height for most shapes.
   const headWidth =
     headHeight *
     (profile.face.headShape === 'redondeada'
-      ? 0.9
+      ? 0.96
       : profile.face.headShape === 'alargada'
-        ? 0.75
+        ? 0.74
         : profile.face.headShape === 'angulosa'
-          ? 0.83
-          : 0.82);
-  const neckLength = headHeight * (profile.ageGroup === 'nino' ? 0.24 : 0.34);
+          ? 0.9
+          : profile.face.headShape === 'corazon'
+            ? 0.9
+            : 0.86);
+  const neckLength = headHeight * (profile.ageGroup === 'nino' ? 0.12 : 0.2);
   const torsoLength = totalHeight * age.torsoFraction * distTorso;
   const pelvisHeight = torsoLength * 0.34;
   const totalLeg = totalHeight * age.legFraction * distLeg * clamp(p.legLength, 0.85, 1.18);
   const thighLen = totalLeg * 0.49;
   const calfLen = totalLeg * 0.47;
-  const footLen = headHeight * 0.72;
+  // Big bean shoes give the figure weight (style rule: 0.45–0.6 × head height).
+  const footLen = headHeight * 0.58;
 
-  const armBase = torsoLength * 1.18 * clamp(p.armLength, 0.88, 1.14);
+  // Long cartoon arms: relaxed hands hang near mid-thigh.
+  const armBase = torsoLength * 1.34 * clamp(p.armLength, 0.88, 1.14);
   const upperArmLen = armBase * 0.48;
   const forearmLen = armBase * 0.44;
-  const handLen = headHeight * 0.42;
+  const handLen = headHeight * 0.34;
 
   const shoulderHalfWidth =
     age.shoulderBase * bld.widthMul * distShoulder * clamp(p.shoulderWidth, 0.8, 1.25);
   const waistHalfWidth = age.waistBase * bld.waistMul * clamp(p.waistWidth, 0.78, 1.3);
   const hipHalfWidth = age.hipBase * bld.widthMul * distHip * clamp(p.waistWidth, 0.82, 1.22);
 
-  const armRadius = (totalHeight / 235) * 8.2 * bld.limbMul;
-  const forearmRadius = armRadius * 0.85;
-  const thighRadius = (totalHeight / 235) * 11.8 * bld.limbMul;
-  const calfRadius = thighRadius * 0.76;
+  // "Noodle" limbs: near-constant tubes, thickness tied to the head (≈ 0.12 × head height).
+  const armRadius = headHeight * 0.056 * bld.limbMul;
+  const forearmRadius = armRadius * 0.95;
+  const thighRadius = headHeight * 0.068 * bld.limbMul;
+  const calfRadius = thighRadius * 0.92;
 
   // Exact stride length tied to leg length so walk cycle never slides
   const strideLength = totalLeg * 1.42;
@@ -356,6 +362,39 @@ function fkLimb(
 }
 
 /**
+ * Pose-to-pose acting: picks a key pose per beat, snaps to it quickly (with a little overshoot)
+ * and then HOLDS — the adult-animation timing (strong pose, hold, fast change) instead of
+ * endless sine-wave waving.
+ */
+function actingBeat(
+  time: number,
+  period: number,
+  seed: number,
+  count: number
+): { from: number; to: number; k: number } {
+  const x = time / Math.max(0.2, period);
+  const beat = Math.floor(x);
+  const local = x - beat;
+  const pick = (b: number) => {
+    let h = (b * 374761393 + seed * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return Math.abs(h ^ (h >>> 16)) % count;
+  };
+  let from = pick(beat - 1);
+  let to = pick(beat);
+  if (to === from) to = (to + 1) % count;
+  if (from === to) from = (from + 1) % count;
+  const k = easeOutBack(clamp(local / 0.3, 0, 1));
+  return { from, to, k };
+}
+
+function seedOf(text: string): number {
+  let h = 7;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+  return Math.abs(h) % 9973;
+}
+
+/**
  * Deterministic procedural skeletal pose solver for all 12 core animations,
  * multi-perspective foreshortening, IK foot-ground contact, IK hand targeting,
  * natural breathing/blinking, and 3-node secondary hair physics.
@@ -438,8 +477,11 @@ export function solveCartoonPose(input: PoseSolveInput): SolvedCartoonPose {
     const breathAmp = animation === 'respiracion' ? 3.2 : 1.4;
     pelvisX = sway * 0.4;
     pelvisY = -legRestHeight + breathWave * breathAmp * 0.35;
-    torsoTilt += Math.sin(time * 0.85 * speed) * 0.025 * intensity;
-    headTilt = Math.sin(time * 0.7 * speed + 0.8) * 0.04 * intensity;
+    torsoTilt += Math.sin(time * 0.85 * speed) * 0.02 * intensity;
+    // idle head shifts are held poses, not a constant wobble
+    const idle = actingBeat(time * speed, 2.3, seedOf(profile.id), 3);
+    const idleHeads = [-0.05, 0.02, 0.07];
+    headTilt = lerp(idleHeads[idle.from], idleHeads[idle.to], idle.k) * intensity;
     squashX = 1 + breathWave * 0.015 * (animation === 'respiracion' ? 1.8 : 1);
     squashY = 1 - breathWave * 0.01 * (animation === 'respiracion' ? 1.8 : 1);
   } else if (animation === 'caminar') {
@@ -466,15 +508,15 @@ export function solveCartoonPose(input: PoseSolveInput): SolvedCartoonPose {
     nearFootTarget = footPos(cyclePhase);
     farFootTarget = footPos(cyclePhase + Math.PI);
 
-    // Classic animator bounce: lowest at contact, highest at passing pose
-    const bounce = Math.abs(Math.sin(cyclePhase)) * 7.5 * intensity;
+    // Cartoon bounce (~3.5 % of height): low at contact, high at passing; head lags the body
+    const bounce = Math.abs(Math.sin(cyclePhase)) * m.totalHeight * 0.036 * intensity;
     pelvisY = -legRestHeight + 5.5 - bounce;
-    pelvisTilt = Math.sin(cyclePhase) * 0.05 * intensity;
-    torsoTilt = 0.07 * intensity + Math.sin(cyclePhase * 2) * 0.025;
-    headTilt = -0.03 + Math.sin(cyclePhase * 2 - 0.6) * 0.03;
+    pelvisTilt = Math.sin(cyclePhase) * 0.06 * intensity;
+    torsoTilt = 0.08 * intensity + Math.sin(cyclePhase * 2) * 0.03;
+    headTilt = -0.04 + Math.sin(cyclePhase * 2 - 1.1) * 0.045;
 
-    // Opposite natural arm swing with elbow lag
-    const armSwing = 0.44 * intensity;
+    // Opposite loose arm swing with elbow lag
+    const armSwing = 0.58 * intensity;
     nearArmAng1 = -Math.sin(cyclePhase) * armSwing;
     nearArmAng2 = 0.22 + Math.max(0, nearArmAng1) * 0.65;
     farArmAng1 = Math.sin(cyclePhase) * armSwing;
@@ -539,13 +581,25 @@ export function solveCartoonPose(input: PoseSolveInput): SolvedCartoonPose {
     } else {
       pelvisY = -legRestHeight + breathWave * 1.2;
     }
-    torsoTilt = 0.04 + g1 * 0.032 * intensity;
-    headTilt = g2 * 0.065 * intensity;
-    // Expressive natural conversational gestures
-    nearArmAng1 = 0.24 + g1 * 0.22 * intensity;
-    nearArmAng2 = 0.88 + g2 * 0.24 * intensity;
-    farArmAng1 = 0.18 - g1 * 0.16 * intensity;
-    farArmAng2 = 0.72 - g2 * 0.18 * intensity;
+    // Pose-to-pose talking gestures: snap into a key pose, hold it, snap to the next
+    const keys = [
+      { n1: 0.22, n2: 0.95, f1: 0.14, f2: 0.72, torso: 0.04, head: 0.05 },
+      { n1: 0.95, n2: 0.55, f1: 0.1, f2: 0.32, torso: 0.09, head: -0.06 },
+      { n1: 0.5, n2: 1.45, f1: 0.48, f2: 1.3, torso: 0.02, head: 0.09 },
+      { n1: -0.08, n2: 0.28, f1: 0.8, f2: 0.92, torso: 0.05, head: -0.03 },
+      { n1: 1.2, n2: 0.25, f1: 0.06, f2: 0.28, torso: 0.11, head: 0.01 },
+    ];
+    const beat = actingBeat(time * speed, 0.85, seedOf(profile.id), keys.length);
+    const A = keys[beat.from];
+    const B = keys[beat.to];
+    const mix = (a: number, b: number) => lerp(a, b, beat.k);
+    const amp = 0.55 + 0.45 * intensity;
+    torsoTilt = 0.03 + mix(A.torso, B.torso) * amp + g1 * 0.006;
+    headTilt = mix(A.head, B.head) * amp + g2 * 0.01;
+    nearArmAng1 = mix(A.n1, B.n1) * amp;
+    nearArmAng2 = mix(A.n2, B.n2);
+    farArmAng1 = mix(A.f1, B.f1) * amp;
+    farArmAng2 = mix(A.f2, B.f2);
   } else if (animation === 'senalar') {
     const t = easeOutBack(clamp(animationProgress * 1.8, 0, 1));
     if (seatOffsetY != null) {

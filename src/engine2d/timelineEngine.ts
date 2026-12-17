@@ -19,7 +19,8 @@ import type {
   EvaluatedCartoonFrame,
 } from './types';
 import { clamp, easeInOutCubic, lerp } from './skeleton';
-import { getSceneSeat, getSceneSpec, STAGE_HEIGHT, STAGE_WIDTH } from './sceneRenderer';
+import { depthScaleAt, getSceneSeat, getSceneSpec, STAGE_HEIGHT, STAGE_WIDTH } from './sceneRenderer';
+import { CHARACTER_FPS, stepTime } from './toonStyle';
 import { resolveActorViseme } from './voiceAdapter';
 
 const VALID_SCENES = new Set<CartoonSceneId>([
@@ -56,6 +57,8 @@ const VALID_ANIMATIONS = new Set<CartoonAnimationId>([
   'sujetar_objeto',
   'entregar_objeto',
 ]);
+
+const ONE_SHOT_ANIMATIONS = new Set<CartoonAnimationId>(['sentarse', 'levantarse', 'girar']);
 
 const VALID_EXPRESSIONS = new Set<CartoonExpressionId>([
   'neutral',
@@ -111,12 +114,56 @@ export function defaultZoomForShot(shot: CartoonCameraShot): number {
  * Supports forward playback, reverse scrubbing, and exact random-access frame seeking
  * with zero accumulated drift!
  */
+export interface CartoonEvaluateOptions {
+  /**
+   * Character pose rate. Actors, props and lip sync are sampled at this rate ("on twos" = 12)
+   * while the camera, subtitles and lighting stay continuous. Use 0 for fully smooth motion.
+   */
+  characterFps?: number;
+}
+
 export function evaluateCartoonAtTime(
   production: CartoonProduction,
-  rawTime: number
+  rawTime: number,
+  options: CartoonEvaluateOptions = {}
 ): EvaluatedCartoonFrame {
   const duration = Math.max(1, production.duration);
   const time = clamp(rawTime, 0, duration);
+  const fps = options.characterFps ?? CHARACTER_FPS;
+  const poseTime = fps > 0 ? Math.min(time, stepTime(time, fps)) : time;
+
+  const smooth = evaluateCartoonState(production, time);
+  const posed = poseTime === time ? smooth : evaluateCartoonState(production, poseTime);
+
+  // The camera follows the continuous actors so it never stutters on the 12 fps poses
+  const camera = evaluateCameraTrack(production.cameraTrack, smooth.actors, time, production.sceneId);
+
+  return {
+    time: poseTime,
+    duration,
+    sceneId: production.sceneId,
+    lightingMood: smooth.lightingMood,
+    actors: posed.actors,
+    props: posed.props,
+    camera,
+    activeEvent: smooth.activeEvent,
+    activeDialogue: smooth.activeDialogue,
+    windStrength:
+      production.sceneId === 'naturaleza' || production.sceneId === 'calle' || production.sceneId === 'patio'
+        ? 0.65
+        : 0.14,
+  };
+}
+
+interface EvaluatedCartoonState {
+  actors: EvaluatedCartoonActor[];
+  props: CartoonPropState[];
+  lightingMood: CartoonLightingMood;
+  activeEvent: CartoonTimelineEvent | null;
+  activeDialogue: EvaluatedCartoonFrame['activeDialogue'];
+}
+
+function evaluateCartoonState(production: CartoonProduction, time: number): EvaluatedCartoonState {
   const sceneSpec = getSceneSpec(production.sceneId);
   const sortedEvents = [...production.events].sort((a, b) => a.startTime - b.startTime);
 
@@ -138,6 +185,8 @@ export function evaluateCartoonAtTime(
       expression: CartoonExpressionId;
       lookAtTarget: string | { x: number; y: number } | null;
       seatId: string | null;
+      /** Already sitting on `seatId` (so a new 'sentarse' beat just holds the pose). */
+      seatedReady: boolean;
     }
   >();
 
@@ -159,6 +208,7 @@ export function evaluateCartoonAtTime(
       expression: init?.expression ?? profile.defaultExpression,
       lookAtTarget: null,
       seatId: init?.seatId ?? null,
+      seatedReady: Boolean(seat) && init?.animation !== 'levantarse',
     });
   }
 
@@ -192,6 +242,7 @@ export function evaluateCartoonAtTime(
       for (const [actorId, seatId] of Object.entries(ev.seatIds)) {
         const st = actorStateMap.get(actorId);
         if (!st) continue;
+        if ((seatId ?? null) !== st.seatId) st.seatedReady = false;
         st.seatId = seatId ?? null;
       }
     }
@@ -265,8 +316,15 @@ export function evaluateCartoonAtTime(
       for (const [actorId, anim] of Object.entries(ev.animations)) {
         const st = actorStateMap.get(actorId);
         if (!st) continue;
+        // One-shot moves (sitting down, standing up, turning) that are simply continued by the
+        // next beat must not restart — otherwise a seated actor would stand and sit again.
+        const continued =
+          (st.animation === anim && ONE_SHOT_ANIMATIONS.has(anim) && st.animationProgress >= 0.999) ||
+          (anim === 'sentarse' && st.seatedReady && st.seatId !== null);
         st.animation = anim;
-        st.animationProgress = progress;
+        st.animationProgress = continued ? 1 : progress;
+        if (anim === 'sentarse' && st.seatId !== null && st.animationProgress >= 0.999) st.seatedReady = true;
+        if (anim === 'levantarse' || anim === 'caminar') st.seatedReady = false;
         st.animationSpeed = ev.animationSpeed ?? 1;
         st.animationIntensity = ev.animationIntensity ?? 1;
       }
@@ -311,7 +369,7 @@ export function evaluateCartoonAtTime(
       if (typeof st.lookAtTarget === 'string') {
         const other = actorStateMap.get(st.lookAtTarget);
         if (other) {
-          gazeTarget = { x: other.x, y: other.y - 190 };
+          gazeTarget = { x: other.x, y: other.y - 205 * depthScaleAt(production.sceneId, other.y) };
         }
       } else {
         gazeTarget = st.lookAtTarget;
@@ -361,30 +419,20 @@ export function evaluateCartoonAtTime(
     });
   }
 
-  // Evaluate cinematic camera track
-  const camera = evaluateCameraTrack(production.cameraTrack, actors, time);
-
   return {
-    time,
-    duration,
-    sceneId: production.sceneId,
-    lightingMood,
     actors,
     props: Array.from(propMap.values()),
-    camera,
+    lightingMood,
     activeEvent,
     activeDialogue,
-    windStrength:
-      production.sceneId === 'naturaleza' || production.sceneId === 'calle' || production.sceneId === 'patio'
-        ? 0.65
-        : 0.14,
   };
 }
 
 function evaluateCameraTrack(
   track: CartoonCameraKeyframe[],
   actors: EvaluatedCartoonActor[],
-  time: number
+  time: number,
+  sceneId: CartoonSceneId
 ): EvaluatedCartoonCamera {
   if (!track || track.length === 0) {
     return {
@@ -417,8 +465,10 @@ function evaluateCameraTrack(
   if (active.followActorId) {
     const target = actors.find((a) => a.id === active.followActorId);
     if (target) {
+      const depth = depthScaleAt(sceneId, target.y);
+      const lift = active.shot === 'primer_plano' || active.shot === 'primerisimo_primer_plano' ? 205 : 150;
       focusX = lerp(focusX, target.x, 0.72);
-      focusY = lerp(focusY, target.y - (active.shot === 'primer_plano' ? 195 : 145), 0.72);
+      focusY = lerp(focusY, target.y - lift * depth, 0.72);
     }
   }
 
@@ -434,6 +484,12 @@ function evaluateCameraTrack(
 // ============================================================================
 // STRICT ALLOWLIST SANITIZER FOR "DREAM TO CARTOON" DIRECTOR OUTPUT (local or imported JSON)
 // ============================================================================
+
+/** Depth on the floor (2.5D): between just in front of the back wall and the front edge. */
+function sanitizeFloorY(raw: unknown, spec: { groundY: number; wallBaseY: number }): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return spec.groundY;
+  return clamp(raw, spec.wallBaseY + 12, 690);
+}
 
 export function validateAndSanitizeCartoonProduction(
   raw: unknown,
@@ -519,7 +575,7 @@ export function validateAndSanitizeCartoonProduction(
       : ch.defaultExpression;
     initialActorStates[ch.id] = {
       x: typeof st.x === 'number' && Number.isFinite(st.x) ? clamp(st.x, 120, 1160) : defaultX,
-      y: sceneSpec.groundY,
+      y: sanitizeFloorY(st.y, sceneSpec),
       facing: st.facing === -1 ? -1 : 1,
       perspective: persp,
       animation: anim,
@@ -602,7 +658,7 @@ export function validateAndSanitizeCartoonProduction(
           if (castIdSet.has(k) && v && typeof v === 'object') {
             const p = v as Record<string, unknown>;
             if (typeof p.x === 'number' && Number.isFinite(p.x)) {
-              destinations[k] = { x: clamp(p.x, 120, 1160), y: sceneSpec.groundY };
+              destinations[k] = { x: clamp(p.x, 120, 1160), y: sanitizeFloorY(p.y, sceneSpec) };
             }
           }
         }

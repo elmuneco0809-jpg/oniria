@@ -24,6 +24,10 @@ export interface CartoonSceneSpec {
   label: string;
   description: string;
   groundY: number;
+  /** Eye-level line used for 2.5D depth: an actor standing at y scales by (y - horizonY) / (groundY - horizonY). */
+  horizonY: number;
+  /** Where the back wall (or far ground) meets the walkable floor. */
+  wallBaseY: number;
   defaultMood: CartoonLightingMood;
   seats: CartoonSceneSeat[];
   counterTopY?: number;
@@ -36,6 +40,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Restaurante ilustrado',
     description: 'Salón cálido con barra de madera, ventanal nocturno, lámparas colgantes y bancos.',
     groundY: 602,
+    horizonY: 340,
+    wallBaseY: 560,
     defaultMood: 'calido_restaurante',
     counterTopY: 468,
     counterXRange: [110, 1170],
@@ -50,6 +56,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Habitación onírica',
     description: 'Dormitorio íntimo con ventanal nocturno, lámpara de mesa, estantería y cama.',
     groundY: 602,
+    horizonY: 340,
+    wallBaseY: 560,
     defaultMood: 'noche_onirica',
     seats: [
       { id: 'cama_borde', label: 'Borde de cama', x: 360, groundY: 602, seatHeight: 64, width: 140, kind: 'cama' },
@@ -61,6 +69,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Sala iluminada',
     description: 'Estancia acogedora con sillón amplio, cuadros enmarcados, lámpara de pie y ventanal.',
     groundY: 602,
+    horizonY: 340,
+    wallBaseY: 560,
     defaultMood: 'atardecer_dorado',
     seats: [
       { id: 'sillon_izq', label: 'Sillón izquierdo', x: 420, groundY: 602, seatHeight: 62, width: 110, kind: 'sillon' },
@@ -72,6 +82,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Cocina luminosa',
     description: 'Cocina con alacenas, mosaico claro, mesa central y luz de mañana.',
     groundY: 602,
+    horizonY: 340,
+    wallBaseY: 560,
     defaultMood: 'amanecer_suave',
     seats: [
       { id: 'silla_cocina_1', label: 'Silla izquierda', x: 430, groundY: 602, seatHeight: 66, width: 60, kind: 'silla' },
@@ -83,6 +95,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Corredor profundo',
     description: 'Pasillo cinematográfico con puertas espaciadas, molduras y focos cálidos.',
     groundY: 604,
+    horizonY: 340,
+    wallBaseY: 562,
     defaultMood: 'penumbra_azul',
     seats: [
       { id: 'banca_pasillo', label: 'Banca lateral', x: 450, groundY: 604, seatHeight: 62, width: 110, kind: 'banca' },
@@ -93,6 +107,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Patio al anochecer',
     description: 'Patio empedrado con plantas en maceta, barda cálida y guirnalda de luces.',
     groundY: 602,
+    horizonY: 340,
+    wallBaseY: 554,
     defaultMood: 'atardecer_dorado',
     seats: [
       { id: 'banca_patio_1', label: 'Banca izquierda', x: 410, groundY: 602, seatHeight: 62, width: 100, kind: 'banca' },
@@ -104,6 +120,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Calle urbana nocturna',
     description: 'Banqueta ilustrada con faroles encendidos, siluetas de edificios y reflejos suaves.',
     groundY: 604,
+    horizonY: 340,
+    wallBaseY: 556,
     defaultMood: 'noche_onirica',
     seats: [
       { id: 'banca_calle', label: 'Banca de parque', x: 460, groundY: 604, seatHeight: 62, width: 130, kind: 'banca' },
@@ -114,6 +132,8 @@ export const CARTOON_SCENE_SPECS: Record<CartoonSceneId, CartoonSceneSpec> = {
     label: 'Claro de bosque',
     description: 'Sendero entre árboles estilizados, colinas en neblina y cielo crepuscular.',
     groundY: 602,
+    horizonY: 340,
+    wallBaseY: 554,
     defaultMood: 'amanecer_suave',
     seats: [
       { id: 'tronco_1', label: 'Tronco caído', x: 460, groundY: 602, seatHeight: 56, width: 120, kind: 'banca' },
@@ -129,6 +149,25 @@ export function getSceneSeat(sceneId: CartoonSceneId, seatId?: string | null): C
   if (!seatId) return null;
   const spec = getSceneSpec(sceneId);
   return spec.seats.find((s) => s.id === seatId) ?? null;
+}
+
+/** Depth scale for something standing on the floor at stage Y (1 = reference plane at groundY). */
+export function depthScaleAt(sceneId: CartoonSceneId, y: number): number {
+  const spec = getSceneSpec(sceneId);
+  const span = Math.max(40, spec.groundY - spec.horizonY);
+  const s = (y - spec.horizonY) / span;
+  return Math.max(0.55, Math.min(1.55, s));
+}
+
+/** Parallax factor of the back wall / far ground plane. */
+export function wallParallax(sceneId: CartoonSceneId): number {
+  const spec = getSceneSpec(sceneId);
+  return depthScaleAt(sceneId, spec.wallBaseY);
+}
+
+/** Horizontal shift that places something at parallax `p` relative to the reference plane. */
+export function parallaxShift(cameraFocusX: number, p: number): number {
+  return (cameraFocusX - STAGE_WIDTH * 0.5) * (1 - p);
 }
 
 // ============================================================================
@@ -231,33 +270,56 @@ function getMoodColors(mood: CartoonLightingMood): MoodColors {
 export class SceneLayerCache {
   private cache = new Map<string, HTMLCanvasElement>();
 
+  /**
+   * Returns a cached offscreen layer. `resolution` < 1 renders the layer smaller so that, once
+   * scaled up on screen, it reads as out of focus — the cheap depth-of-field that also works in
+   * Safari on iPhone (where `ctx.filter = 'blur()'` is not available).
+   */
   getOrCreate(
     key: string,
     width: number,
     height: number,
-    drawFn: (ctx: CanvasRenderingContext2D) => void
+    drawFn: (ctx: CanvasRenderingContext2D) => void,
+    resolution = 1
   ): HTMLCanvasElement | null {
     if (typeof document === 'undefined') return null;
-    const existing = this.cache.get(key);
-    if (existing) return existing;
+    const fullKey = `${key}@${resolution.toFixed(2)}`;
+    const existing = this.cache.get(fullKey);
+    if (existing) {
+      // refresh LRU order
+      this.cache.delete(fullKey);
+      this.cache.set(fullKey, existing);
+      return existing;
+    }
 
     // Limit cache size to prevent memory bloat on iPhone 11
-    if (this.cache.size > 16) {
+    while (this.cache.size > 14) {
       const oldestKey = this.cache.keys().next().value;
-      if (oldestKey) this.cache.delete(oldestKey);
+      if (!oldestKey) break;
+      const old = this.cache.get(oldestKey);
+      if (old) {
+        old.width = 1;
+        old.height = 1;
+      }
+      this.cache.delete(oldestKey);
     }
 
     const off = document.createElement('canvas');
-    off.width = width;
-    off.height = height;
+    off.width = Math.max(1, Math.round(width * resolution));
+    off.height = Math.max(1, Math.round(height * resolution));
     const ctx = off.getContext('2d');
     if (!ctx) return null;
+    ctx.scale(resolution, resolution);
     drawFn(ctx);
-    this.cache.set(key, off);
+    this.cache.set(fullKey, off);
     return off;
   }
 
   clear(): void {
+    for (const c of this.cache.values()) {
+      c.width = 1;
+      c.height = 1;
+    }
     this.cache.clear();
   }
 }
@@ -355,6 +417,10 @@ function drawFarLayer(
       }
     }
   }
+
+  // Atmospheric perspective: far planes fade toward the mood's fog color
+  ctx.fillStyle = withFog(mood, 0.32);
+  ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
 }
 
 function drawMidLayer(
@@ -365,7 +431,8 @@ function drawMidLayer(
   const c = getMoodColors(mood);
   const spec = getSceneSpec(sceneId);
   const groundY = spec.groundY;
-  const ink = '#241d31';
+  // Backgrounds never use the characters' black ink: softer, translucent lines keep sets behind actors.
+  const ink = 'rgba(36, 29, 49, 0.5)';
 
   const isInterior =
     sceneId === 'restaurante' ||
@@ -399,28 +466,7 @@ function drawMidLayer(
     ctx.lineWidth = 1.6;
     ctx.strokeRect(-2, groundY - 58, STAGE_WIDTH + 4, 16);
 
-    // Floor perspective plane with subtle ceramic/wood tile lines
-    const floorGrad = ctx.createLinearGradient(0, groundY - 42, 0, STAGE_HEIGHT);
-    floorGrad.addColorStop(0, c.floorTop);
-    floorGrad.addColorStop(1, c.floorBottom);
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, groundY - 42, STAGE_WIDTH, STAGE_HEIGHT - (groundY - 42));
-
-    // Perspective tile grid
-    ctx.strokeStyle = 'rgba(44, 34, 48, 0.14)';
-    ctx.lineWidth = 1.4;
-    for (let y = groundY - 22; y < STAGE_HEIGHT; y += 34) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(STAGE_WIDTH, y);
-      ctx.stroke();
-    }
-    for (let x = -120; x <= STAGE_WIDTH + 120; x += 110) {
-      ctx.beginPath();
-      ctx.moveTo(x, groundY - 42);
-      ctx.lineTo(640 + (x - 640) * 1.42, STAGE_HEIGHT);
-      ctx.stroke();
-    }
+    // (The walkable floor is drawn per frame in perspective by drawFloorLayer.)
 
     // Scene-specific architectural storytelling details!
     if (sceneId === 'restaurante') {
@@ -655,21 +701,7 @@ function drawMidLayer(
       }
     }
   } else {
-    // EXTERIOR SCENES: patio, calle, naturaleza
-    const groundGrad = ctx.createLinearGradient(0, groundY - 48, 0, STAGE_HEIGHT);
-    if (sceneId === 'naturaleza') {
-      groundGrad.addColorStop(0, '#3e6a4f');
-      groundGrad.addColorStop(1, '#264434');
-    } else if (sceneId === 'patio') {
-      groundGrad.addColorStop(0, '#968273');
-      groundGrad.addColorStop(1, '#68584d');
-    } else {
-      groundGrad.addColorStop(0, '#383f54');
-      groundGrad.addColorStop(1, '#232838');
-    }
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(0, groundY - 48, STAGE_WIDTH, STAGE_HEIGHT - (groundY - 48));
-
+    // EXTERIOR SCENES: patio, calle, naturaleza (ground plane is drawn per frame by drawFloorLayer)
     if (sceneId === 'patio') {
       // Warm adobe garden wall + string lights + potted plants
       ctx.fillStyle = '#c99c7c';
@@ -713,7 +745,7 @@ function drawMidLayer(
         [1090, 105, 310, '#2d5240'],
       ] as const) {
         ctx.fillStyle = '#4e392d';
-        ctx.fillRect(tx - 12, groundY - 120, 24, 92);
+        ctx.fillRect(tx - 12, groundY - 120, 24, 74);
         ctx.fillStyle = shade;
         ctx.beginPath();
         ctx.ellipse(tx, groundY - th * 0.62, tw * 0.65, th * 0.36, 0, 0, Math.PI * 2);
@@ -732,14 +764,20 @@ function drawMidLayer(
 
 export function drawSceneSeats(
   ctx: CanvasRenderingContext2D,
-  sceneId: CartoonSceneId
+  sceneId: CartoonSceneId,
+  cameraFocusX = STAGE_WIDTH * 0.5
 ): void {
   const spec = getSceneSpec(sceneId);
-  const ink = '#241b2e';
+  const ink = 'rgba(27, 23, 20, 0.72)';
 
   for (const seat of spec.seats) {
     const topY = seat.groundY - seat.seatHeight;
+    const depth = depthScaleAt(sceneId, seat.groundY);
     ctx.save();
+    // Seats live on the floor: same parallax/scale as an actor standing at their base
+    ctx.translate(seat.x + parallaxShift(cameraFocusX, depth), seat.groundY);
+    ctx.scale(depth, depth);
+    ctx.translate(-seat.x, -seat.groundY);
 
     // Ground contact shadow under furniture
     ctx.fillStyle = 'rgba(18, 12, 28, 0.24)';
@@ -856,7 +894,7 @@ export function drawCartoonProp(
 ): void {
   if (!prop.visible) return;
   const s = prop.scale ?? 1;
-  const ink = '#241b2e';
+  const ink = '#1b1714';
 
   ctx.save();
   ctx.translate(prop.x, prop.y);
@@ -976,6 +1014,219 @@ export function drawCartoonProp(
 }
 
 // ============================================================================
+// DEPTH HELPERS
+// ============================================================================
+
+const FOG: Record<CartoonLightingMood, [number, number, number]> = {
+  calido_restaurante: [233, 207, 162],
+  noche_onirica: [39, 48, 106],
+  amanecer_suave: [241, 197, 184],
+  atardecer_dorado: [231, 154, 111],
+  luz_dia: [207, 228, 244],
+  penumbra_azul: [31, 43, 77],
+};
+
+function withFog(mood: CartoonLightingMood, alpha: number): string {
+  const [r, g, b] = FOG[mood] ?? FOG.calido_restaurante;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function isInteriorScene(sceneId: CartoonSceneId): boolean {
+  return (
+    sceneId === 'restaurante' ||
+    sceneId === 'habitacion' ||
+    sceneId === 'sala' ||
+    sceneId === 'cocina' ||
+    sceneId === 'corredor'
+  );
+}
+
+interface FloorLook {
+  near: string;
+  far: string;
+  line: string;
+  rows: number;
+  columns: number;
+}
+
+function floorLook(sceneId: CartoonSceneId, mood: CartoonLightingMood): FloorLook {
+  const c = getMoodColors(mood);
+  if (isInteriorScene(sceneId)) {
+    return { near: c.floorBottom, far: c.floorTop, line: 'rgba(44, 34, 48, 0.16)', rows: 7, columns: 110 };
+  }
+  const night = mood === 'noche_onirica' || mood === 'penumbra_azul';
+  if (sceneId === 'naturaleza') {
+    return { near: night ? '#1a3328' : '#2f5a40', far: night ? '#2a4a3a' : '#4f7d58', line: 'rgba(16, 34, 24, 0.18)', rows: 0, columns: 0 };
+  }
+  if (sceneId === 'patio') {
+    return { near: night ? '#4a3f3c' : '#7d6a5c', far: night ? '#61544e' : '#a08b7b', line: 'rgba(40, 28, 24, 0.2)', rows: 6, columns: 74 };
+  }
+  return { near: night ? '#1c2131' : '#3a4152', far: night ? '#323a52' : '#59627a', line: 'rgba(14, 18, 30, 0.28)', rows: 5, columns: 160 };
+}
+
+/**
+ * Walkable floor drawn every frame in true perspective: rows bunch up toward the back wall and
+ * the board lines converge on a vanishing point that follows the camera (real parallax: the
+ * front of the floor slides faster than the back).
+ */
+export function drawFloorLayer(
+  ctx: CanvasRenderingContext2D,
+  sceneId: CartoonSceneId,
+  mood: CartoonLightingMood,
+  cameraFocusX: number
+): void {
+  const spec = getSceneSpec(sceneId);
+  const top = spec.wallBaseY - 2;
+  const bottom = STAGE_HEIGHT + 60;
+  const look = floorLook(sceneId, mood);
+  const H = spec.horizonY;
+  const span = spec.groundY - H;
+  const sAt = (y: number) => (y - H) / span;
+  const yAt = (s: number) => H + s * span;
+  const left = -STAGE_WIDTH * 0.6;
+  const right = STAGE_WIDTH * 1.6;
+
+  const g = ctx.createLinearGradient(0, top, 0, STAGE_HEIGHT);
+  g.addColorStop(0, look.far);
+  g.addColorStop(1, look.near);
+  ctx.fillStyle = g;
+  ctx.fillRect(left, top, right - left, bottom - top);
+
+  // Soft contact darkening where the floor meets the wall
+  const cg = ctx.createLinearGradient(0, top, 0, top + 34);
+  cg.addColorStop(0, 'rgba(20, 14, 28, 0.28)');
+  cg.addColorStop(1, 'rgba(20, 14, 28, 0)');
+  ctx.fillStyle = cg;
+  ctx.fillRect(left, top, right - left, 34);
+
+  ctx.save();
+  ctx.strokeStyle = look.line;
+  ctx.lineWidth = 1.5;
+  const sTop = sAt(top);
+  const sBottom = sAt(bottom);
+  if (look.rows > 0) {
+    // rows evenly spaced in world depth (z = 1 / s)
+    const zTop = 1 / sTop;
+    const zBottom = 1 / sBottom;
+    for (let i = 1; i <= look.rows * 2; i++) {
+      const z = zTop + ((zBottom - zTop) * i) / (look.rows * 2);
+      const y = yAt(1 / z);
+      if (y <= top || y >= bottom) continue;
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+    }
+  }
+  if (look.columns > 0) {
+    for (let x = -STAGE_WIDTH; x <= STAGE_WIDTH * 2; x += look.columns) {
+      // x(s) = X·s + camX·(1 − s): straight line converging on the camera's vanishing point
+      const x0 = x * sTop + cameraFocusX * (1 - sTop);
+      const x1 = x * sBottom + cameraFocusX * (1 - sBottom);
+      ctx.beginPath();
+      ctx.moveTo(x0, top);
+      ctx.lineTo(x1, bottom);
+      ctx.stroke();
+    }
+  }
+  if (sceneId === 'naturaleza') {
+    // grass tufts scattered in depth (deterministic)
+    ctx.strokeStyle = 'rgba(18, 40, 26, 0.45)';
+    for (let i = 0; i < 46; i++) {
+      const s = sTop + ((i * 0.618) % 1) * (sBottom - sTop) * 0.92;
+      const wx = ((i * 263) % 1700) - 210;
+      const x = wx * s + cameraFocusX * (1 - s);
+      const y = yAt(s);
+      const h = 9 * s;
+      ctx.lineWidth = 1.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(x - 4 * s, y);
+      ctx.lineTo(x - 6 * s, y - h);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 1 * s, y - h * 1.3);
+      ctx.moveTo(x + 4 * s, y);
+      ctx.lineTo(x + 7 * s, y - h);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/** Close-to-camera silhouettes (drawn soft and dark, at 1.45× parallax). */
+function drawForegroundLayer(ctx: CanvasRenderingContext2D, sceneId: CartoonSceneId, mood: CartoonLightingMood): void {
+  const night = mood === 'noche_onirica' || mood === 'penumbra_azul';
+  const dark = night ? '#0c0f1f' : '#21182a';
+  const mid = night ? '#151a33' : '#33263a';
+  const W = FG_WIDTH;
+  const ox = (W - STAGE_WIDTH) * 0.5;
+  ctx.save();
+  ctx.translate(ox, 0);
+  ctx.fillStyle = dark;
+  const leaf = (x: number, y: number, rx: number, ry: number, rot: number) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  switch (sceneId) {
+    case 'restaurante':
+    case 'sala':
+    case 'habitacion': {
+      // potted plant (left) + chair back / table corner (right)
+      ctx.fillStyle = mid;
+      ctx.beginPath();
+      ctx.roundRect(-170, 610, 150, 140, 18);
+      ctx.fill();
+      ctx.fillStyle = dark;
+      for (let i = 0; i < 7; i++) leaf(-120 + i * 22, 560 - (i % 3) * 40, 26, 82, -0.6 + i * 0.2);
+      ctx.fillStyle = mid;
+      ctx.beginPath();
+      ctx.roundRect(STAGE_WIDTH + 30, 520, 26, 230, 10);
+      ctx.roundRect(STAGE_WIDTH + 150, 520, 26, 230, 10);
+      ctx.roundRect(STAGE_WIDTH + 18, 500, 180, 44, 14);
+      ctx.fill();
+      break;
+    }
+    case 'cocina':
+    case 'corredor': {
+      ctx.fillStyle = mid;
+      ctx.fillRect(-210, 0, 150, STAGE_HEIGHT);
+      ctx.fillRect(STAGE_WIDTH + 70, 0, 150, STAGE_HEIGHT);
+      ctx.fillStyle = dark;
+      ctx.fillRect(-90, 0, 34, STAGE_HEIGHT);
+      ctx.fillRect(STAGE_WIDTH + 60, 0, 34, STAGE_HEIGHT);
+      break;
+    }
+    case 'calle': {
+      ctx.fillRect(-60, 40, 30, STAGE_HEIGHT);
+      leaf(-45, 36, 40, 22, 0);
+      for (let i = 0; i < 6; i++) leaf(STAGE_WIDTH + 40 + i * 34, 700 - (i % 2) * 30, 60, 46, 0);
+      break;
+    }
+    default: {
+      // patio / naturaleza: ferns and tall grass at both edges
+      for (let i = 0; i < 9; i++) {
+        leaf(-110 + i * 24, 650 - (i % 3) * 30, 22, 110, -0.9 + i * 0.22);
+        leaf(STAGE_WIDTH + 20 + i * 26, 660 - ((i + 1) % 3) * 30, 22, 110, -0.9 + i * 0.22);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+const FG_WIDTH = STAGE_WIDTH + 520;
+
+/** Soft glow sprite, rendered once (shadowBlur/gradients only at creation time). */
+function drawOrbSprite(ctx: CanvasRenderingContext2D): void {
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(235, 245, 255, 0.95)');
+  g.addColorStop(0.25, 'rgba(160, 220, 255, 0.55)');
+  g.addColorStop(1, 'rgba(120, 90, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+}
+const FG_PARALLAX = 1.45;
+
+// ============================================================================
 // LAYER 5 & 6: FOREGROUND DEPTH PARALLAX & ATMOSPHERIC LIGHTING OVERLAY
 // ============================================================================
 
@@ -984,60 +1235,56 @@ export function drawForegroundAndAtmosphere(
   sceneId: CartoonSceneId,
   mood: CartoonLightingMood,
   time: number,
-  cameraOffsetX: number,
-  options: { reducedEffects: boolean; quality: 'low' | 'medium' | 'high' }
+  cameraFocusX: number,
+  options: { reducedEffects: boolean; quality: 'low' | 'medium' | 'high' },
+  cache?: SceneLayerCache,
+  zoom = 1
 ): void {
   const c = getMoodColors(mood);
+  const wallP = wallParallax(sceneId);
 
-  // Foreground soft framing silhouettes (1.16x parallax for subtle cinematic depth)
-  const fgShift = -cameraOffsetX * 0.16;
-  ctx.save();
-  ctx.translate(fgShift, 0);
-  if (sceneId === 'restaurante') {
-    // Subtle dark foreground potted plant edge on far left & warm corner pillar on far right
-    ctx.fillStyle = 'rgba(24, 18, 34, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(-18, 690, 92, 68, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(42, 712, 74, 54, 0.2, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (sceneId === 'naturaleza') {
-    ctx.fillStyle = 'rgba(16, 30, 24, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(20, 710, 120, 62, 0, 0, Math.PI * 2);
-    ctx.ellipse(1255, 710, 130, 65, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-
-  // Warm overhead lamp light cones (restaurante / sala / calle)
+  // Warm overhead lamp light cones (they hang from the back wall's ceiling plane)
   if (!options.reducedEffects) {
     ctx.save();
+    ctx.translate(parallaxShift(cameraFocusX, wallP), 0);
+    ctx.globalCompositeOperation = 'lighter';
     if (sceneId === 'restaurante') {
       for (const lx of [280, 560, 840]) {
-        const coneGrad = ctx.createRadialGradient(lx, 122, 12, lx, 360, 290);
-        coneGrad.addColorStop(0, c.lampGlow);
+        const coneGrad = ctx.createRadialGradient(lx, 122, 12, lx, 360, 300);
+        coneGrad.addColorStop(0, c.lampGlow.replace(/[\d.]+\)$/, '0.11)'));
         coneGrad.addColorStop(1, 'rgba(255, 214, 138, 0)');
         ctx.fillStyle = coneGrad;
         ctx.beginPath();
         ctx.moveTo(lx - 34, 114);
         ctx.lineTo(lx + 34, 114);
-        ctx.lineTo(lx + 215, 620);
-        ctx.lineTo(lx - 215, 620);
+        ctx.lineTo(lx + 230, 640);
+        ctx.lineTo(lx - 230, 640);
         ctx.closePath();
         ctx.fill();
       }
+    } else if (sceneId === 'calle') {
+      for (const lx of [220, 660, 1080]) {
+        const glow = ctx.createRadialGradient(lx, 156, 6, lx, 156, 140);
+        glow.addColorStop(0, 'rgba(255, 220, 150, 0.4)');
+        glow.addColorStop(1, 'rgba(255, 220, 150, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(lx - 140, 16, 280, 280);
+      }
     }
+    ctx.restore();
 
-    // Subtle floating dust motes / fireflies (count scaled by graphics quality!)
+    // Floating dust motes / fireflies (count scaled by graphics quality!)
+    ctx.save();
     const moteCount = options.quality === 'high' ? 24 : options.quality === 'medium' ? 14 : 6;
     ctx.fillStyle =
       sceneId === 'naturaleza' || mood === 'noche_onirica'
-        ? 'rgba(176, 232, 255, 0.42)'
-        : 'rgba(255, 238, 198, 0.34)';
+        ? 'rgba(176, 232, 255, 0.5)'
+        : 'rgba(255, 238, 198, 0.4)';
     for (let i = 0; i < moteCount; i++) {
-      const mx = ((i * 137 + time * (10 + (i % 4) * 4)) % (STAGE_WIDTH + 60)) - 30;
+      const depth = 0.8 + (i % 5) * 0.12;
+      const mx = ((i * 137 + time * (10 + (i % 4) * 4)) % (STAGE_WIDTH + 60)) - 30 + parallaxShift(cameraFocusX, depth);
       const my = 140 + ((i * 83) % 420) + Math.sin(time * 0.9 + i) * 16;
-      const mr = 1.2 + (i % 3) * 0.7;
+      const mr = (1.2 + (i % 3) * 0.7) * depth;
       ctx.beginPath();
       ctx.arc(mx, my, mr, 0, Math.PI * 2);
       ctx.fill();
@@ -1045,9 +1292,46 @@ export function drawForegroundAndAtmosphere(
     ctx.restore();
   }
 
+  // Dream mood: glowing orbs drifting between the planes + a slow "breathing" violet edge
+  if (mood === 'noche_onirica' && !options.reducedEffects) {
+    const orb = cache?.getOrCreate('orb', 64, 64, drawOrbSprite, 1);
+    if (orb) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const count = options.quality === 'low' ? 4 : 9;
+      for (let i = 0; i < count; i++) {
+        const depth = 0.75 + (i % 4) * 0.2;
+        const ox = ((i * 211 + time * (6 + (i % 3) * 3)) % (STAGE_WIDTH + 200)) - 100 + parallaxShift(cameraFocusX, depth);
+        const oy = 120 + ((i * 97) % 380) + Math.sin(time * 0.6 + i * 1.7) * 22;
+        const size = (22 + (i % 3) * 14) * depth;
+        ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 1.3 + i);
+        ctx.drawImage(orb, ox - size / 2, oy - size / 2, size, size);
+      }
+      ctx.restore();
+    }
+    const breath = 0.5 + 0.5 * Math.sin(time * 0.5);
+    const dv = ctx.createRadialGradient(STAGE_WIDTH * 0.5, STAGE_HEIGHT * 0.5, STAGE_HEIGHT * 0.4, STAGE_WIDTH * 0.5, STAGE_HEIGHT * 0.5, STAGE_WIDTH * 0.75);
+    dv.addColorStop(0, 'rgba(120, 80, 220, 0)');
+    dv.addColorStop(1, `rgba(120, 80, 220, ${0.1 + breath * 0.08})`);
+    ctx.fillStyle = dv;
+    ctx.fillRect(-STAGE_WIDTH, -STAGE_HEIGHT, STAGE_WIDTH * 3, STAGE_HEIGHT * 3);
+  }
+
+  // Foreground plane: big, dark and out of focus. It fades out in close-ups so it never covers faces.
+  const fgAlpha = Math.max(0, Math.min(1, 1.55 - zoom * 0.75));
+  if (fgAlpha > 0.02 && !options.reducedEffects) {
+    const fg = cache?.getOrCreate(`fg:${sceneId}:${mood}`, FG_WIDTH, STAGE_HEIGHT, (fc) => drawForegroundLayer(fc, sceneId, mood), 0.35);
+    ctx.save();
+    ctx.globalAlpha = fgAlpha * 0.92;
+    ctx.translate(parallaxShift(cameraFocusX, FG_PARALLAX) - (FG_WIDTH - STAGE_WIDTH) * 0.5, 0);
+    if (fg) ctx.drawImage(fg, 0, 0, FG_WIDTH, STAGE_HEIGHT);
+    else drawForegroundLayer(ctx, sceneId, mood);
+    ctx.restore();
+  }
+
   // Subtle mood color grade wash
   ctx.fillStyle = c.ambientOverlay;
-  ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+  ctx.fillRect(-STAGE_WIDTH, -STAGE_HEIGHT, STAGE_WIDTH * 3, STAGE_HEIGHT * 3);
 
   // Soft cinematic edge vignette (world-space)
   const vig = ctx.createRadialGradient(
@@ -1061,11 +1345,11 @@ export function drawForegroundAndAtmosphere(
   vig.addColorStop(0, 'rgba(0,0,0,0)');
   vig.addColorStop(1, c.vignetteColor);
   ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+  ctx.fillRect(-STAGE_WIDTH, -STAGE_HEIGHT, STAGE_WIDTH * 3, STAGE_HEIGHT * 3);
 }
 
 // ============================================================================
-// PUBLIC SCENE COMPOSITOR (Uses Offscreen Layer Cache + Parallax)
+// PUBLIC SCENE COMPOSITOR (Offscreen layer cache + multiplane parallax + cheap depth of field)
 // ============================================================================
 
 export function drawSceneBackgroundLayers(
@@ -1073,33 +1357,46 @@ export function drawSceneBackgroundLayers(
   sceneId: CartoonSceneId,
   mood: CartoonLightingMood,
   cameraFocusX: number,
-  cache: SceneLayerCache
+  cache: SceneLayerCache,
+  zoom = 1,
+  pixelScale = 1
 ): void {
-  const camOffset = cameraFocusX - STAGE_WIDTH * 0.5;
+  const FAR_P = 0.18;
+  const wallP = wallParallax(sceneId);
 
-  // Layer 1: Far Background (0.15x parallax)
-  const farCanvas = cache.getOrCreate(`far:${sceneId}:${mood}`, STAGE_WIDTH, STAGE_HEIGHT, (c) =>
-    drawFarLayer(c, sceneId, mood)
-  );
+  // Layer 1: sky / city / hills — far away, foggy and rendered small (soft focus)
+  const farCanvas = cache.getOrCreate(`far:${sceneId}:${mood}`, STAGE_WIDTH, STAGE_HEIGHT, (c) => drawFarLayer(c, sceneId, mood), 0.5);
   ctx.save();
-  ctx.translate(-camOffset * 0.15, 0);
-  if (farCanvas) {
-    ctx.drawImage(farCanvas, 0, 0);
-  } else {
-    drawFarLayer(ctx, sceneId, mood);
-  }
+  ctx.translate(parallaxShift(cameraFocusX, FAR_P), 0);
+  if (farCanvas) ctx.drawImage(farCanvas, -40, -20, STAGE_WIDTH + 80, STAGE_HEIGHT + 40);
+  else drawFarLayer(ctx, sceneId, mood);
   ctx.restore();
 
-  // Layer 2: Mid Architecture & Floor (1.0x world plane so feet & counter align seamlessly)
-  const midCanvas = cache.getOrCreate(`mid:${sceneId}:${mood}`, STAGE_WIDTH, STAGE_HEIGHT, (c) =>
-    drawMidLayer(c, sceneId, mood)
-  );
-  if (midCanvas) {
-    ctx.drawImage(midCanvas, 0, 0);
+  // Layer 2: perspective floor (per frame, cheap)
+  drawFloorLayer(ctx, sceneId, mood, cameraFocusX);
+
+  // Layer 3: back wall & architecture at the wall plane's parallax.
+  // Rendered near screen resolution; in close-ups it cross-fades to a low-res copy (rack focus).
+  const sharpRes = Math.max(1, Math.min(2, pixelScale));
+  const wallCanvas = cache.getOrCreate(`mid:${sceneId}:${mood}`, STAGE_WIDTH, STAGE_HEIGHT, (c) => drawMidLayer(c, sceneId, mood), sharpRes);
+  const blur = Math.max(0, Math.min(1, (zoom - 1.35) / 0.7));
+  ctx.save();
+  ctx.translate(parallaxShift(cameraFocusX, wallP), 0);
+  if (wallCanvas) {
+    ctx.drawImage(wallCanvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+    if (blur > 0.02) {
+      const soft = cache.getOrCreate(`midsoft:${sceneId}:${mood}`, STAGE_WIDTH, STAGE_HEIGHT, (c) => drawMidLayer(c, sceneId, mood), 0.22);
+      if (soft) {
+        ctx.globalAlpha = blur;
+        ctx.drawImage(soft, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+        ctx.globalAlpha = 1;
+      }
+    }
   } else {
     drawMidLayer(ctx, sceneId, mood);
   }
+  ctx.restore();
 
-  // Layer 3: Grounded Interactive Seats & Furniture
-  drawSceneSeats(ctx, sceneId);
+  // Layer 4: seats & furniture on the floor (scaled by their depth)
+  drawSceneSeats(ctx, sceneId, cameraFocusX);
 }
